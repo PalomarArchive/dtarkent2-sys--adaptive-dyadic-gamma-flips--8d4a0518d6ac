@@ -100,7 +100,11 @@ cross-references settle). Rational cross-check: `python3 tools/rational_check.py
 ## Verification
 
 - Specification `Challenge.lean` SHA-256:
-  `5a6e2a0e7a24d5e64c0c56c83ef709c41876687d26f33b3fe9fef86959f78666`
+  `287bc9178d0179619932c7f67395ef12beb9c110625f8d0ae3441b810e2b8a39`
+  (module-system port; the paper appendix records the pre-port workspace
+  digest `5a6e2a0e7a24d5e64c0c56c83ef709c41876687d26f33b3fe9fef86959f78666`)
+- Development root `Main.lean` SHA-256:
+  `4f7e5a742bcfe156e5cee794befa6588ac663ac23399d43d446e2df8c8f65492`
 - Mode `paranoid`, status `accepted`, kernels: nanoda, lean-default,
   leanchecker-paranoid, lean4lean, con-leche, con-ron; comparator message:
   `Your solution is okay!`
