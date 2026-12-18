@@ -27,9 +27,25 @@ sources:
     type: original-proof
     relationship: other
     note: >-
-      These statements were developed in the Lean project and are described
-      in the accompanying manuscript (Theorem 1.1 and Sections 3-6). Priority
-      is unestablished.
+      All nineteen exported theorems in Challenge.lean are proved in this
+      submission and described in the accompanying manuscript (Theorem 1.1 and
+      Sections 3-6). Two theorems are first formulated and proved in this
+      submission: SQ6.dyadic_cert_exists (Theorem 1.1 / Theorem 5.8, replacing
+      the disproved local-test claim SQ5.terminate from the private V5
+      workspace) and SQ6.remark42_unused_allowance (Theorem 6.5, the explicit
+      unused-allowance books AB and ABC). The remaining seventeen statements
+      were first drafted without proofs in the disproved V5 workspace and are
+      first proved here: SQ6.encloseN and SQ6.vrun_sound extend the fixed-64
+      checker theorems sq4_enclose and sq4_band of V4 to adaptive precision
+      N >= 1; SQ6.global_complete wires the adaptive checker to the
+      variance-layer multiplicity bound ported internally from V3
+      (Lemmas.V3A-Lemmas.V3C); and SQ6.tail_positive, SQ6.tailtest_79,
+      SQ6.tailtest_64_fails, SQ6.robust_term, SQ6.variance_max, SQ6.material,
+      SQ6.partial_ledger, SQ6.gex_bridge, SQ6.gex_zero_iff, SQ6.cluster,
+      SQ6.centered, SQ6.shrink, SQ6.v3book_eq, and SQ6.v3book_reduced are
+      first proved in this submission. See related_formalizations for the
+      earlier private companion workspaces and their recorded digests.
+      Priority is unestablished.
   - title: "On variation-diminishing integral operators of the convolution type"
     authors: ["I. J. Schoenberg"]
     id: "https://pmc.ncbi.nlm.nih.gov/articles/PMC1062943"
@@ -111,7 +127,82 @@ sources:
       Cited for the one-dimensional zero-count comparison. Not assumed in the
       Lean proofs.
 
-related_formalizations: []
+related_formalizations:
+  - id: "sharkquant-gaussian-width-layer-theorem-v3 (statement sha256: 9adbce974b284fcdf824cfa4d1a742951f461f90edeaab3ccdaa25ce3558fb9e)"
+    relationship: builds-on
+    note: >-
+      Private companion Lean 4 workspace (no public URL or registry ID;
+      verified by six-kernel paranoid comparator, solution sha256
+      4c2ef43601fcb1e249fc36b36ed22e5c1fb499b17cfdaba261872418137bf185).
+      Proved gaussian_width_layer_v3, establishing the variance-layer
+      multiplicity bound GL3.refined = V + 2 * sum_{t in lower} D(t) for
+      reduced density books. Ported: its GL3 density-book definitions and
+      zero-counting induction (gl_induction) were ported into Lemmas.Defs,
+      Lemmas.V3A, Lemmas.V3B, and Lemmas.V3C (wrapped by
+      Lemmas.V3Bound.v3_zeros_bound) so this submission is self-contained and
+      supplies the zero-count upper bound used by SQ6.global_complete.
+      Extended / new here: gaussian_width_layer_v3 and its sharpness and
+      equality-test conjuncts are not re-exported; instead this submission
+      adds and proves the rational-to-density key-book bridge (SQ6.v3book_eq,
+      SQ6.v3book_reduced), wires the ported bound to the adaptive rational
+      checker (SQ6.global_complete), and first presents the explicit
+      unused-allowance counterexample (SQ6.remark42_unused_allowance).
+  - id: "sharkquant-certified-gamma-flip-v4 (statement sha256: f9d503d7d1f9964d07b00531a381b2aa874ed0d27cb88e79c3463fe3098d2e31)"
+    relationship: adapts
+    note: >-
+      Private companion Lean 4 workspace (no public URL or registry ID;
+      verified by six-kernel paranoid comparator, solution sha256
+      168d45575809323d48779429ca9ae6ec6353ce770649e5b66f16a226d669a75e).
+      Proved three fixed-precision (N = 64) statements: sq4_enclose,
+      sq4_band, and the abstract continuous-function saturation lemma
+      sq4_saturate. Ported and extended: the SQ4 rational book, interval,
+      cell, verdict (away, opp), and ledger definitions (Inside, Closed,
+      Correct, Complete) were carried forward into Challenge.lean and
+      Lemmas.Defs, and extended by replacing fixed padding 64 with a per-cell
+      adaptive precision N >= 1 (VCell, kerN, boxN, vtest, vchain, vcheck,
+      vrun), generalizing sq4_enclose to SQ6.encloseN and sq4_band to
+      SQ6.vrun_sound, and replacing abstract sq4_saturate with the end-to-end
+      checker saturation theorem SQ6.global_complete. First presented/proved
+      here beyond V4: the tail threshold results (SQ6.tail_positive,
+      SQ6.tailtest_79, SQ6.tailtest_64_fails), robustness and materiality
+      bounds (SQ6.robust_term, SQ6.variance_max, SQ6.material), partial
+      ledger, GEX bridge, and smooth estimates (SQ6.partial_ledger,
+      SQ6.gex_bridge, SQ6.gex_zero_iff, SQ6.cluster, SQ6.centered,
+      SQ6.shrink), dyadic existence (SQ6.dyadic_cert_exists), key-book
+      transfer (SQ6.v3book_eq, SQ6.v3book_reduced), and the unused-allowance
+      example (SQ6.remark42_unused_allowance).
+  - id: "sharkquant-adaptive-flip-certification-v5 (statement sha256: a1058ad5fb855c4c15bc45ad9e0abd46369b620a303843566b03893bd41ed6f5)"
+    relationship: supersedes
+    note: >-
+      Private companion Lean 4 workspace (no public URL or registry ID;
+      status disproved: kernel-verified disproof sq5_terminate_false of
+      SQ5.terminate with disproof sha256
+      515882079d1901c2f7fb8126c95592e9efc2230d838566bea8cc225abbc2eb07).
+      First drafted the adaptive-precision checker (VCell, kerN, boxN, vrun)
+      and 18 target signatures (SQ5.encloseN through SQ5.global_complete,
+      including the false uniform-small-cell local-test claim SQ5.terminate),
+      but terminated upon disproof of SQ5.terminate with none of the
+      remaining 17 theorems proved. Carried forward and superseded here: this
+      submission retains and first formally proves all 17 sound signatures
+      (under namespace SQ6), replaces the disproved SQ5.terminate with the
+      newly formulated and proved dyadic existence theorem
+      SQ6.dyadic_cert_exists, and newly introduces and proves the
+      unused-allowance theorem SQ6.remark42_unused_allowance.
+  - id: "sharkquant-gamma-zero-geometry-v2 (statement sha256: 99875a6032d9150098395984988444145fc788c111e75a1df7968756c09a52b7)"
+    relationship: builds-on
+    note: >-
+      Private companion Lean 4 workspace (no public URL or registry ID;
+      verified by six-kernel paranoid comparator, solution sha256
+      ebad6b6ed0811b0ad8853ab0f002dfd880875e7331d337a11ca602288033bbd4).
+      Proved nine equal-width and local-geometry statements (gz_variation,
+      gz_complete_brackets, gz_small_width, gz_hidden_pair, gz_fold, gz_spot,
+      gz_branch, gz_parity, gz_isolate). No Lean modules were ported verbatim
+      from V2 into this repository; it is the equal-width ancestor of the
+      zero-counting and saturation mechanism generalized to heterogeneous
+      widths in V3 and adapted here, and its multi-contract Black-Scholes
+      log-spot identity gz_spot is the antecedent of the single-contract
+      identities SQ6.gex_bridge and SQ6.gex_zero_iff first proved in this
+      submission.
 
 status:
   scope: >-
