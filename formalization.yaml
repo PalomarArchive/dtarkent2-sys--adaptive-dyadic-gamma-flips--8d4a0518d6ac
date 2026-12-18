@@ -1,0 +1,192 @@
+version: "v0.4"
+
+project:
+  name: "Adaptive dyadic certification of gamma flips"
+  description: >-
+    Rational interval certification for sign changes of a signed Gaussian
+    mixture on a rational band. The development proves adaptive-precision
+    enclosures for the mixture and its derivative, a tail positivity threshold
+    (the tail test fails at N = 64 and passes at N = 79 for the singleton
+    (1,0,1) on [12,25/2]), robustness and variance bounds, soundness and
+    completeness of a dyadic cell checker, a gamma-exposure bridge and
+    curvature-cluster estimates, dyadic existence of accepted tilings at every
+    sufficiently large resolution, and global saturation from the refined
+    width-layer multiplicity bound, plus an explicit unused-allowance example.
+    All 19 statements are proved in Lean 4 using only propext,
+    Classical.choice, and Quot.sound.
+  authors: ["David Tarkenton"]
+  license: Apache-2.0
+  responsible_maintainers: ["David Tarkenton"]
+
+classification:
+  arxiv: [math.CA, math.NA]
+  msc2020: ["26C10", "65G30", "65H04"]
+
+sources:
+  - title: "Adaptive dyadic certification of gamma flips"
+    type: original-proof
+    relationship: other
+    note: >-
+      These statements were developed in the Lean project and are described
+      in the accompanying manuscript (Theorem 1.1 and Sections 3-6). Priority
+      is unestablished.
+  - title: "On variation-diminishing integral operators of the convolution type"
+    authors: ["I. J. Schoenberg"]
+    id: "https://pmc.ncbi.nlm.nih.gov/articles/PMC1062943"
+    type: paper
+    location: "pp. 165-166"
+    relationship: background
+    note: >-
+      Announces the sign-variation characterization and credits Polya for the
+      Gaussian case. Not assumed in the Lean proofs.
+  - title: "On Polya frequency functions. II: Variation-diminishing integral operators of the convolution type"
+    authors: ["I. J. Schoenberg"]
+    id: "https://acta.bibl.u-szeged.hu/13626/1/math_012_pars_b_097-106.pdf"
+    type: paper
+    location: "Theorem 1 and Sections 2-4"
+    relationship: background
+    note: >-
+      Gives the proof of the variation-diminishing characterization. Not
+      assumed in the Lean proofs.
+  - title: "Zero crossings and the heat equation"
+    authors: ["R. A. Hummel", "B. C. Gidas"]
+    id: "https://archive.org/download/zerocrossingshea00humm/zerocrossingshea00humm_djvu.txt"
+    type: other
+    location: "Theorem 2.1"
+    relationship: background
+    note: >-
+      Studies the components of the zero-crossing set. Not assumed in the
+      Lean proofs.
+  - title: "Efficiently learning mixtures of two Gaussians"
+    authors: ["Adam Tauman Kalai", "Ankur Moitra", "Gregory Valiant"]
+    id: "https://people.csail.mit.edu/moitra/docs/2g-full.pdf"
+    type: paper
+    location: "Proposition 7 and Theorem 8"
+    relationship: background
+    note: >-
+      Full version; gives the one-dimensional zero-count bound used for
+      context. Not assumed in the Lean proofs.
+  - title: "Efficiently learning mixtures of two Gaussians"
+    authors: ["Adam Tauman Kalai", "Ankur Moitra", "Gregory Valiant"]
+    id: "https://people.csail.mit.edu/moitra/docs/2g-stoc.pdf"
+    type: paper
+    location: "Proposition 1"
+    relationship: background
+    note: >-
+      STOC 2010 proceedings version. Not assumed in the Lean proofs.
+  - title: "Counting zeros of generalized polynomials: Descartes' rule of signs and Laguerre's extensions"
+    authors: ["G. J. O. Jameson"]
+    id: "https://maths.lancs.ac.uk/~jameson/zeros.pdf"
+    type: paper
+    location: "Theorem 3.1"
+    relationship: background
+    note: >-
+      Historical comparison for sign variation and zero counts. Not assumed
+      in the Lean proofs.
+  - title: "Solving the Ho-Nguyen conjecture for Gaussian mixtures: applications to mixtures of experts"
+    authors: ["Y. Zhang", "Q. Zhang"]
+    id: "https://arxiv.org/pdf/2610.27265v1"
+    type: paper
+    location: "Lemmas B.6-B.8"
+    relationship: background
+    note: >-
+      Recent sign-change bounds for Gaussian mixtures. Not assumed in the
+      Lean proofs.
+  - title: "Support transitions and the high-amplitude counting law for the peak-constrained scalar Gaussian channel"
+    authors: ["L. Fan", "J. Zou", "J. Gao", "J. Wang"]
+    id: "https://arxiv.org/html/2612.08808v3"
+    type: paper
+    location: "Sections 2.1 and 4.1"
+    relationship: background
+    note: >-
+      Multiplicity statement for Gaussian transforms and its application to
+      signed atomic sources. Not assumed in the Lean proofs.
+  - title: "Settling the polynomial learnability of mixtures of Gaussians"
+    authors: ["Ankur Moitra", "Gregory Valiant"]
+    id: "https://arxiv.org/pdf/1004.4223v1"
+    type: paper
+    location: "Proposition 19"
+    relationship: background
+    note: >-
+      Cited for the one-dimensional zero-count comparison. Not assumed in the
+      Lean proofs.
+
+related_formalizations: []
+
+status:
+  scope: >-
+    Nineteen statements about exact rational books on a rational band:
+    adaptive enclosures of the mixture and derivative, a tail positivity
+    threshold and its N = 64/79 boundary, robust single-term and variance
+    bounds, a materiality criterion, soundness and partial-ledger properties
+    of the adaptive checker, a gamma-exposure bridge and zero characterization,
+    curvature-cluster and Taylor bounds, existence of accepted dyadic tilings
+    at every sufficiently large resolution, key-density-book representation
+    and reducedness, global saturation from the refined multiplicity bound,
+    and an explicit unused-allowance example. The solution has no sorry.
+  sorry_count: 0
+  sorry_in_definitions: 0
+  axioms: [propext, Classical.choice, Quot.sound]
+
+fidelity:
+  divergences: >-
+    The formal checker operates on exact rational books (rational coefficients,
+    centers, and positive rational variances). The Black-Scholes/GEX reading
+    produces a real Gaussian mixture up to a positive exponential factor and
+    is an informal model; no market data are used and no statement asserts
+    that rounding real contract parameters preserves zeros or signs. Only
+    simple zeros in the closed band with nonzero endpoint values are covered;
+    tangential, multiple, and endpoint zeros are excluded. Dyadic existence
+    (Theorem 5.8) is an existence statement without an algorithmic complexity
+    bound. Saturation (Theorem 6.4) requires a nonempty valid book with all
+    grouped key masses nonzero and the certified count equal to the refined
+    bound. The paper's figures, numerical tables, historical discussion, and
+    literature comparisons are outside the formal statements.
+
+review:
+  status: agent-reviewed
+  reviewers: ["FIN (AI agent)", "adversarial paper referee (AI agent, via Proof Finder)"]
+  notes: >-
+    FIN audited the Lean proof and the manuscript; an adversarial paper referee
+    audited the manuscript against Challenge.lean and the Lean sources across
+    six revision passes and approved the final version (audit #6). Local
+    builds, axiom checks, and six-kernel comparator replay passed. This
+    describes automated checks before registry review; no independent human
+    peer review is claimed.
+
+automation:
+  methods:
+    - method: agent
+      framework: "Hermes Agent and Proof Finder"
+      tool_setup: >-
+        Automated proof search and Lean 4 formalization of all nineteen
+        statements on top of Mathlib through a decomposed proof campaign, with
+        adversarial paper referee passes, manuscript drafting and revision,
+        and six-kernel comparator replay. The complete model history was not
+        reconstructed.
+  notes: >-
+    David Tarkenton is the human author and responsible maintainer.
+    Substantial mathematical development, proof writing, drafting and checking
+    were automated. No separate human peer review is claimed.
+
+alignment:
+  statements:
+    - {source: "Theorem 3.5", lean: SQ6.encloseN, module: Main, status: proved}
+    - {source: "Proposition 3.7", lean: SQ6.tail_positive, module: Main, status: proved}
+    - {source: "Proposition 3.8 (N = 79)", lean: SQ6.tailtest_79, module: Main, status: proved}
+    - {source: "Proposition 3.8 (N = 64 fails)", lean: SQ6.tailtest_64_fails, module: Main, status: proved}
+    - {source: "Theorem 3.9", lean: SQ6.robust_term, module: Main, status: proved}
+    - {source: "Theorem 3.10", lean: SQ6.variance_max, module: Main, status: proved}
+    - {source: "Proposition 3.11", lean: SQ6.material, module: Main, status: proved}
+    - {source: "Theorem 4.4", lean: SQ6.vrun_sound, module: Main, status: proved}
+    - {source: "Theorem 4.5", lean: SQ6.partial_ledger, module: Main, status: proved}
+    - {source: "Proposition 4.7", lean: SQ6.gex_bridge, module: Main, status: proved}
+    - {source: "Proposition 4.8", lean: SQ6.gex_zero_iff, module: Main, status: proved}
+    - {source: "Theorem 4.10", lean: SQ6.cluster, module: Main, status: proved}
+    - {source: "Theorem 4.11", lean: SQ6.centered, module: Main, status: proved}
+    - {source: "Corollary 4.12", lean: SQ6.shrink, module: Main, status: proved}
+    - {source: "Theorem 5.8", lean: SQ6.dyadic_cert_exists, module: Main, status: proved}
+    - {source: "Theorem 6.1", lean: SQ6.v3book_eq, module: Main, status: proved}
+    - {source: "Theorem 6.2", lean: SQ6.v3book_reduced, module: Main, status: proved}
+    - {source: "Theorem 6.4", lean: SQ6.global_complete, module: Main, status: proved}
+    - {source: "Theorem 6.5", lean: SQ6.remark42_unused_allowance, module: Main, status: proved}

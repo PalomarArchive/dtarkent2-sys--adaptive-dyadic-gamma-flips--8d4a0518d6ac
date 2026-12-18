@@ -1,0 +1,66 @@
+\begin{tikzpicture}[x=1cm,y=1cm]
+% geometry: N = 14 grid steps, K = 2; roots at u1 = 3.4, u2 = 10.4
+% fills for the five cells: unit [0,1], bracket [1,6], unit cells [6,8], bracket [8,13], unit [13,14]
+\fill[bandc] (0.80,-0.52) rectangle (1.72,0.52);
+\fill[flipbg] (1.72,-0.52) rectangle (6.32,0.52);
+\fill[bandc] (6.32,-0.52) rectangle (8.16,0.52);
+\fill[flipbg] (8.16,-0.52) rectangle (12.76,0.52);
+\fill[bandc] (12.76,-0.52) rectangle (13.68,0.52);
+% unit-grid dividers at every integer tick
+\foreach \a in {0,...,14} {
+  \draw[softborder!85!black, line width=0.35pt] ({0.80+0.92*\a},-0.52) -- ({0.80+0.92*\a},0.52);
+}
+% thicker cell boundaries
+\foreach \a in {0,1,6,8,13,14} {
+  \draw[black!45, line width=0.7pt] ({0.80+0.92*\a},-0.52) -- ({0.80+0.92*\a},0.52);
+}
+\draw[black!45, line width=0.7pt] (0.80,-0.52) rectangle (13.68,0.52);
+% axis and ticks
+\draw[axis] (0.62,0) -- (13.86,0);
+\foreach \t in {0,...,14} {
+  \draw[axis] ({0.80+0.92*\t},-0.09) -- ({0.80+0.92*\t},0.09);
+}
+\foreach \t in {0,1,6,8,13,14} {
+  \node[anchor=north, font=\scriptsize] at ({0.80+0.92*\t},-0.58) {$\t$};
+}
+% cell-type labels inside the lower part of each cell
+\node[anchor=south, font=\tiny] at ({0.80+0.92*0.5},-0.45) {unit};
+\node[anchor=south, font=\tiny] at ({0.80+0.92*3.5},-0.45) {bracket};
+\node[anchor=south, font=\tiny] at ({0.80+0.92*7},-0.45) {unit cells};
+\node[anchor=south, font=\tiny] at ({0.80+0.92*10.5},-0.45) {bracket};
+\node[anchor=south, font=\tiny] at ({0.80+0.92*13.5},-0.45) {unit};
+\node[anchor=north west, font=\scriptsize] at (0.62,-0.95) {$L=dG(0)$};
+\node[anchor=north east, font=\scriptsize] at (13.86,-0.95) {$dG(N)=R$};
+% roots
+\fill[accent] ({0.80+0.92*3.4},0) circle (0.062);
+\fill[accent] ({0.80+0.92*10.4},0) circle (0.062);
+\node[anchor=south, font=\scriptsize] at ({0.80+0.92*3.4},0.10) {$z_1$};
+\node[anchor=south, font=\scriptsize] at ({0.80+0.92*10.4},0.10) {$z_2$};
+% guides from cell/root positions to the annotation heights
+\foreach \a in {0,1,6,8,13,14} {
+  \draw[black!30, dotted, line width=0.3pt] ({0.80+0.92*\a},0.52) -- ({0.80+0.92*\a},0.98);
+}
+\foreach \a in {3.4,10.4} {
+  \draw[black!30, dotted, line width=0.3pt] ({0.80+0.92*\a},0.08) -- ({0.80+0.92*\a},1.14);
+}
+% grid spacing h, measured above the first cell
+\draw[{<->}, line width=0.4pt] ({0.80+0.92*0},0.86) -- ({0.80+0.92*1},0.86);
+\node[anchor=south, font=\scriptsize] at ({0.80+0.92*0.5},0.88) {$h$};
+% margin arrows: each of the four margins lies in [Kh, (K+1)h]
+\foreach \a/\b in {1/3.4,3.4/6,8/10.4,10.4/13} {
+  \draw[accent, line width=0.45pt, {<->}] ({0.80+0.92*\a},1.05) -- ({0.80+0.92*\b},1.05);
+}
+% span braces
+\draw[decorate,decoration={brace,amplitude=3pt,mirror}, line width=0.4pt] ({0.80+0.92*1},-1.36) -- ({0.80+0.92*6},-1.36);
+\node[anchor=north, font=\scriptsize] at ({0.80+0.92*3.5},-1.48) {span $j-i\le 2K+2=J$};
+\draw[decorate,decoration={brace,amplitude=3pt,mirror}, line width=0.4pt] ({0.80+0.92*8},-1.36) -- ({0.80+0.92*13},-1.36);
+\node[anchor=north, font=\scriptsize] at ({0.80+0.92*10.5},-1.48) {span $j-i\le J$};
+% legend
+\fill[flipbg] (0.64,-2.15) rectangle (0.84,-1.95);
+\draw[black!45, line width=0.5pt] (0.64,-2.15) rectangle (0.84,-1.95);
+\node[anchor=west, font=\scriptsize] at (0.94,-2.05) {bracket cell (flip $=1$): $\mathrm{opp}$ on the point boxes at $dG(dI)$, $dG(dJ)$, and $\mathrm{away}$ on the slope box;};
+\fill[bandc] (0.64,-2.45) rectangle (0.84,-2.25);
+\draw[black!45, line width=0.5pt] (0.64,-2.45) rectangle (0.84,-2.25);
+\node[anchor=west, font=\scriptsize] at (0.94,-2.35) {unit cell (flip $=0$): $\mathrm{away}$ on the value box; grid of $N=14$ steps, $h=(R-L)/N$, $dG(t)=L+t h$;};
+\node[anchor=west, font=\scriptsize] at (0.94,-2.65) {margin arrows: each bracket margin lies in $[Kh,(K+1)h]$ with $K=2$; braces: span bound $2K+2=J$.};
+\end{tikzpicture}

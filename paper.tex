@@ -1,0 +1,2879 @@
+\documentclass[11pt,reqno]{amsart}
+\usepackage[margin=0.95in,top=0.85in,bottom=0.95in]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{microtype}
+\emergencystretch=1.8em
+\raggedbottom
+\usepackage{graphicx,float,booktabs,array,enumitem,tikz,xcolor}
+\usepackage{flafter}
+\usetikzlibrary{arrows.meta,positioning,fit,backgrounds,decorations.pathreplacing}
+\usepackage[hidelinks]{hyperref}
+\definecolor{accent}{RGB}{32,74,135}
+\definecolor{softbg}{RGB}{246,248,252}
+\definecolor{softborder}{RGB}{185,198,220}
+\definecolor{accent2}{RGB}{146,54,42}
+\definecolor{flipbg}{RGB}{252,238,216}
+\definecolor{bandc}{RGB}{223,233,247}
+\tikzset{
+  axis/.style={draw=black!55, line width=0.4pt},
+  curve/.style={draw=accent, line width=1.05pt},
+  curved/.style={draw=accent2, line width=0.9pt},
+  crossmark/.style={draw=accent2, line width=0.8pt}
+}
+\hypersetup{pdfauthor={David Tarkenton},pdftitle={Adaptive dyadic certification of gamma flips},pdfsubject={Adaptive-precision rational certificates for sign changes of Gaussian mixtures},pdfkeywords={gamma flips, Gaussian mixtures, interval arithmetic, dyadic grid, saturation, Lean 4}}
+\author{David Tarkenton}
+\date{}
+\makeatletter
+\let\orig@setauthors\@setauthors
+\def\@setauthors{%
+  \orig@setauthors
+  \par\vspace{5pt}%
+  \vspace{3pt}%
+  {\centering\normalfont\footnotesize December 17, 2026\par}%
+}
+\makeatother
+
+\theoremstyle{plain}
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{remark}[theorem]{Remark}
+\newtheorem{example}[theorem]{Example}
+
+\newcommand{\Bk}{\mathcal{B}}
+\newcommand{\Cs}{\mathcal{C}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\Q}{\mathbb{Q}}
+\newcommand{\Z}{\mathbb{Z}}
+\newcommand{\F}{\mathrm{F}}
+\newcommand{\Icc}[1]{\left[#1\right]}
+\newcommand{\Ioo}[1]{\left(#1\right)}
+\newcommand{\Closed}{\operatorname{Closed}}
+\newcommand{\Inside}{\operatorname{Inside}}
+\newcommand{\Correct}{\operatorname{Correct}}
+\newcommand{\Complete}{\operatorname{Complete}}
+\newcommand{\away}{\operatorname{away}}
+\newcommand{\opp}{\operatorname{opp}}
+\newcommand{\hits}{\operatorname{hits}}
+\newcommand{\vhits}{\operatorname{vhits}}
+\newcommand{\vcheck}{\operatorname{vcheck}}
+\newcommand{\vrun}{\operatorname{vrun}}
+\newcommand{\vtest}{\operatorname{vtest}}
+\newcommand{\vchain}{\operatorname{vchain}}
+\newcommand{\midpt}{\operatorname{mid}}
+\newcommand{\rad}{\operatorname{rad}}
+\newcommand{\sha}[2]{\texttt{#1}\allowbreak\texttt{#2}}
+
+\begin{document}
+
+\title[Adaptive dyadic certification of gamma flips]{Adaptive dyadic certification of gamma flips}
+\subjclass[2020]{Primary 65G20, 68V20; Secondary 26C10, 91G20}
+\keywords{gamma flips; signed Gaussian mixtures; interval arithmetic; adaptive precision; dyadic grid; saturation; formal verification; Lean~4}
+
+\begin{abstract}
+Certifying sign changes of a signed Gaussian mixture with rational coefficients,
+centers and positive rational variances rests on rational exponential enclosures at large
+exponents. We prove in Lean~4 that a per-cell padding $N$ in the exponential
+surrogate removes the far-tail failure of a fixed constant: for the singleton
+$(1,0,1)$ on $[12,25/2]$ the lower endpoint vanishes at $N=64$ and is positive at
+$N=79$. On a band where the mixture is nonzero at both endpoints and has only
+simple zeros, every sufficiently fine dyadic resolution admits a verified tiling
+whose cells span at most a uniform $J$ grid steps. If every grouped key mass is
+nonzero and the certified count attains a refined multiplicity bound, the
+certified zeros exhaust all zeros on the line; a two-bump example shows the bound
+can overcount. All 19 statements are verified with three standard axioms and six
+kernels.
+\end{abstract}
+
+\maketitle
+
+\begin{figure}[H]
+\centering
+\input{fig/hero.tex}
+\caption{The two quantitative facts behind the paper.
+(a)~Kernel endpoints $\kappa_t(l,r;N)$ for $t=(1,0,1)$ on $[12,25/2]$
+($p_t=72$, $q_t=625/8$), base-10 scale. The lower endpoint
+$(\max(0,1-q_t/N))^N$ is $0$ for $N\le q_t$, so $64$ fails (symbolic cross at
+$N=64$, where $\log_{10}0=-\infty$); at $N=79$ it equals $(7/632)^{79}>0$ and
+passes (disc). As $N\to\infty$ the endpoints approach $e^{-q_t}$ and $e^{-p_t}$
+(dotted); every $e^{-E}$, $E\in[p_t,q_t]$, lies in the shaded band. At the positive integer values of $N$ used by the checker, both endpoints are
+exact rationals; the plotted curves use a half-integer mesh of the real-variable
+formulas, and the logarithmic placements are rounded. The logarithm is not part
+of the formal statement.
+(b)~The density books $\mathrm{AB}$ and $\mathrm{ABC}$ of
+Section~\ref{sec:saturation}. Both have refined bound $2$; $G_{\mathrm{AB}}$ is
+negative everywhere and has no zero, while $G_{\mathrm{ABC}}$ has two simple
+zeros $\pm x^\ast$, $x^\ast\approx 2.301$. Curves are drawn from the closed
+forms for orientation only and carry no certified content.}
+\label{fig:hero}
+\end{figure}
+
+\section{Introduction}\label{sec:intro}
+
+\subsection{The problem}
+
+A \emph{book} is a finite list
+$\Bk=\big((a_1,\mu_1,v_1),\dots,(a_n,\mu_n,v_n)\big)\in(\Q^3)^n$; the book is
+\emph{valid} when $v_t>0$ for all $t$. Its signed Gaussian mixture is
+\begin{equation}\label{eq:F}
+  \F_{\Bk}(x)=\sum_{t=1}^{n} a_t\exp\!\left(-\frac{(x-\mu_t)^2}{2v_t}\right),
+  \qquad x\in\R .
+\end{equation}
+Each term is a bump of height $|a_t|$, centre $\mu_t$, width $\sqrt{v_t}$, and
+orientation given by the sign of $a_t$. The object of study is the zero set of
+$\F_\Bk$ on a rational band $\Icc{L,R}$: how many zeros there are, of which kind,
+and where they sit.
+
+The class \eqref{eq:F} is the one that arises from gamma exposure, up to a
+positive factor. In the log-spot coordinate $x=\log S$, the Black--Scholes gamma
+of a single European vanilla with strike $K$, expiry $T$, rate $r$, dividend
+yield $q$ and implied volatility $\sigma>0$ equals
+$\Gamma(x)=e^{-qT}\varphi(d_1)/(S\sigma\sqrt T)$ with
+$d_1=(x-\mu)/(\sigma\sqrt T)$ and
+$\mu=\log K-(r-q+\tfrac12\sigma^2)T$. Multiplying by the dollar-gamma factor
+$S^2$ gives $S^2\Gamma(x)=S\cdot e^{-qT}\varphi(d_1)/(\sigma\sqrt T)$; factoring
+out $S=e^x$ leaves the real Gaussian bump
+\[
+  \mathrm{term}_c(x)=\mathrm{oi}\,\mathrm{sign}\,
+  \frac{e^{-qT}}{\sigma\sqrt T\sqrt{2\pi}}\,
+  \exp\!\left(-\frac{(x-\mu)^2}{2\sigma^2T}\right)
+\]
+of variance $v=\sigma^2T$, and Proposition~\ref{prop:gexbridge} records the exact
+identity $\mathrm{gex}_c(x)=e^x\,\mathrm{term}_c(x)$ for the contract data of
+Definition~\ref{def:contract}. A book of vanillas held long and short is
+therefore $e^x$ times a real signed Gaussian mixture: the amplitudes
+$\mathrm{oi}\,\mathrm{sign}\,e^{-qT}/(\sigma\sqrt T\sqrt{2\pi})$, the centres
+$\mu$ and the variances $\sigma^2T$ are real numbers fixed by the contracts, the
+position sign is the assumed weight $\mathrm{sign}=\pm1$, and since $e^x>0$ the
+zeros of the exposure are the zeros of the mixture. Three qualifications matter
+for what follows. The checker of this paper takes an exact rational book: real
+contract parameters reach it only after rounding, which can move zeros, and the
+formal statements assert nothing about that passage. A zero of a mixture need
+not be a sign change (the even combination $e^{-x^2/2}-e^{-x^2/4}$ vanishes at
+$0$ without changing sign), whereas a \emph{simple} zero, the only kind the
+checker certifies, is a sign change. And the identification is motivational
+only: every theorem below concerns the class \eqref{eq:F} and its derivative,
+and nothing else.
+
+Zeros of \eqref{eq:F} are not accessible to the algebraic toolbox: the classical
+zero-counting rules for polynomials do not apply to a linear combination of
+Gaussian densities with different widths. For a mixture that does not vanish
+identically, Khovanskii's theory of Pfaffian functions \cite{khovanskii} gives
+finiteness and crude bounds, far from sharp for small $n$ and silent about
+\emph{where} the zeros are; for the Gaussian family
+the sharp distinct-zero bound $2(k-1)$ for a nontrivial linear combination of
+$k$ one-dimensional Gaussian densities with pairwise distinct variances is due
+to Kalai--Moitra--Valiant \cite{kmv} (Proposition~7 of the full version, the
+numbering quoted in \cite[Prop.~19]{mv}; the STOC proceedings version numbers
+the same lemma as Proposition~1), and a multiplicity-refined bound, which is the
+one used here, is the subject of the companion formalization discussed below.
+
+What a certificate can supply is the opposite of an asymptotic count: an exact
+partition of the band into rational cells, each carrying a proof that the
+mixture either does not vanish on the cell or has exactly one simple zero in it,
+together with a proof that the cells cover the band. The verdict is decided by
+strict rational inequalities, so it has no tolerance parameter and can be
+replayed by anyone with exact arithmetic. A formal development of such a checker
+for a \emph{fixed} padding constant $64$ is the companion workspace
+\texttt{sharkquant-certified-gamma-flip-v4}; its theorems are sound, but its own
+discussion isolates a failure of the enclosure at far tails (Remark~\ref{rem:tail}
+below) and leaves the termination question open.
+
+\subsection{The adaptive idea and the tail threshold}
+
+For a term $t=(a,\mu,v)$ and a rational cell $\Icc{l,r}$, the exponent
+$E=(x-\mu)^2/(2v)$ is bounded by rational corners
+$p_t\le E\le q_t$. The fixed-$64$ surrogate encloses $e^{-E}$ by
+\[
+  \Big(\max\big(0,1-\tfrac{q_t}{64}\big)\Big)^{64}\ \le\ e^{-E}\ \le\
+  \frac{1}{\big(1+\tfrac{p_t}{64}\big)^{64}} .
+\]
+Once $q_t\ge 64$ the lower endpoint of $\kappa_t(l,r;64)$ is identically $0$, so
+for the single-term book $[t]$ with $a_t>0$ the value box $\Icc{0,u}$ touches
+zero and the separation test $\away$ cannot fire. If in addition $E_t(x)\ge64$
+at every point of the cell then every subcell keeps $q_t\ge64$, so refining
+cannot repair the failure. This is what happens for the single term
+$t=(1,0,1)$ on $[12,25/2]$: here $q_t=625/8=78.125$ and $E_t(x)\ge E_t(12)=72$ on
+the whole cell, and the formal test \texttt{tailtest\_64\_fails} records that
+the value box at $N=64$ does not separate from zero. In a sum of several terms,
+however, the zero lower endpoint of one summand does not by itself prevent the
+whole value box from being separated, since another summand can dominate; the
+statement that every subcell of $[12,25/2]$ fails at $N=64$ is the elementary
+deduction above, not a separate formal theorem.
+
+The repair is to make the padding a parameter. For an integer $N\ge1$ put
+\begin{equation}\label{eq:kerN}
+  \kappa_t(l,r;N)=
+  \left[\ \Big(\max\big(0,1-\tfrac{q_t}{N}\big)\Big)^{N},\ \
+  \frac{1}{\big(1+\tfrac{p_t}{N}\big)^{N}}\ \right].
+\end{equation}
+The scalar inequalities of Lemma~\ref{lem:scalar} show that this is a sound
+enclosure for every $N\ge1$ and every $u\ge0$,
+\begin{equation}\label{eq:scalar}
+  \Big(\max\big(0,1-\tfrac{u}{N}\big)\Big)^{N}\le e^{-u}\le
+  \big(1+\tfrac{u}{N}\big)^{-N},
+\end{equation}
+with both gaps at most $u^2/N$. Thus the loss has two parts: a width part
+$q_t-p_t$, which vanishes as the cell shrinks around a point, and a padding part
+$q_t^2/N$, which vanishes as $N$ grows. For $(1,0,1)$ on $[12,25/2]$ one has
+$p_t=72$, $q_t=625/8$, and $N=79$ is the least positive integer with $q_t<N$; at $N=79$
+the lower endpoint is $(7/632)^{79}>0$, while at $N=64$ it is $0$. Both facts are
+exact rational computations and both are proved in the formal development
+(Proposition~\ref{prop:tailtest}). Panel~(a) of Figure~\ref{fig:hero} displays
+the two endpoints as functions of $N$; the lower-endpoint positivity threshold is
+$N=q_t$.
+
+The adaptive enclosure is the first result of the paper. The second is that, with
+$N$ free, a \emph{uniform} dyadic resolution always suffices: on a band with
+nonvanishing endpoint values and simple zeros, once $k$ is large enough there is
+an accepted tiling all of whose cells have $N=2^k$ and whose endpoints are dyadic
+division points of $\Icc{L,R}$. The third is a global saturation principle: for a
+nonempty valid book whose grouped key masses (the sums of coefficients with
+equal centre and variance) are all nonzero, when the accepted tiling flags
+exactly as many cells as the refined multiplicity bound of the width-layer
+companion allows, the certified zeros are \emph{all} the zeros of the mixture on
+the line, not merely on the band. The fourth is a
+two-book example showing that the refined bound is not exact and that the
+saturation hypothesis is not redundant.
+
+\subsection{The results}
+
+Throughout, a \emph{cell} is a triple $c=(l,r,\varphi)$ of rationals with $l\le r$
+and a flag $\varphi\in\{0,1\}$; an \emph{adaptive cell} is a quadruple
+$c=(l,r,N,\varphi)$ with $N\in\mathbb N$ (Definitions~\ref{def:book} and
+\ref{def:vcell}). We write $\Closed(c)=\Icc{l,r}\subseteq\R$. The predicates
+$\Correct$, $\Complete$, the verdicts $\away$, $\opp$, and the procedure
+$\vrun$ are those of Definitions~\ref{def:verdicts} and \ref{def:correct};
+all rational arithmetic in them is exact. Theorem~\ref{thm:main} is the main
+result; its Lean counterpart is \texttt{SQ6.dyadic\_cert\_exists}
+(Appendix~\ref{app:statements}).
+
+\begin{theorem}[Dyadic existence]\label{thm:main}
+Let $\Bk$ be a valid book and $L<R$ rationals with $\F_\Bk(L)\ne0$ and
+$\F_\Bk(R)\ne0$. Suppose every zero of $\F_\Bk$ in $\Icc{L,R}$ is simple:
+$\F_\Bk(z)=0\Rightarrow\F_\Bk'(z)\ne0$ for $z\in\Icc{L,R}$. Then there are
+natural numbers $k_0$ and $J$ with $J\ge1$ such that for every $k\ge k_0$ there
+exist finite lists $\Cs$ and $\mathit{out}$ of adaptive cells with
+\[
+  \vrun(\Bk,L,R,\Cs)=\mathrm{some}(\mathit{out})
+\]
+and, for every $c\in\Cs$, $c.N=2^k$ and there are natural numbers $i<j$ with
+$j\le i+J$, $j\le2^k$,
+\[
+  c.l=L+\frac{i\,(R-L)}{2^k},
+  \qquad
+  c.r=L+\frac{j\,(R-L)}{2^k}.
+\]
+\end{theorem}
+
+The theorem is an existence statement: it asserts that some tiling of the band
+into dyadic cells of span at most $J$ grid steps is accepted, not that a
+specified refinement procedure finds it. Section~\ref{sec:dyadic} gives the
+explicit parameters of the proof: with $W=\mathrm{errW}(\Bk,L,R)$ the cell error
+per grid step, $m>0$ a lower bound for $|\F_\Bk'|$ near the roots and
+$\beta>0$ a lower bound for $|\F_\Bk|$ away from them, one takes
+\[
+  K=\Big\lfloor \frac{W}{m}\Big\rfloor+1,\qquad J=2K+2,
+\]
+and $2^{k_0}$ larger than the three thresholds
+$T_1=(K+1)(R-L)/\varepsilon$,
+$T_2=(\mathrm{errC}_1\,(2K+2)(R-L)+\mathrm{errE}_1)/m$ and
+$T_3=W(R-L)/\beta$, where $\varepsilon$ is the root-separation radius.
+
+The enclosure behind the theorem is the next statement. For rationals $l\le r$
+and $N\ge1$, $V_{\Bk,N}(l,r)$ and $D_{\Bk,N}(l,r)$ are the rational intervals of
+Definition~\ref{def:boxes}.
+
+\begin{theorem}[Adaptive enclosure]\label{thm:enclose-intro}
+Let $\Bk$ be valid, $N\ge1$, $l\le r$ rational and $x\in\Icc{l,r}$. Then
+\[
+  \F_\Bk(x)\in V_{\Bk,N}(l,r)
+  \qquad\text{and}\qquad
+  \F_\Bk'(x)\in D_{\Bk,N}(l,r).
+\]
+\end{theorem}
+
+The checker is sound for this enclosure, and its output is a complete local
+ledger. The next statement is literal; the predicates are those of
+Definitions~\ref{def:correct}, and $\Cs,\mathit{out}$ are
+mapped to ordinary cells by dropping the exponent field.
+
+\begin{theorem}[Soundness of the adaptive checker]\label{thm:vrunsound-intro}
+Let $\Bk$ be a book, $L,R$ rationals, and $\Cs,\mathit{out}$ finite lists of
+adaptive cells with $\vrun(\Bk,L,R,\Cs)=\mathrm{some}(\mathit{out})$. Then
+$v_t>0$ for all $t$, $c.N>0$ for all $c\in\Cs$, and
+$\Complete(\F_\Bk,L,R,c(\Cs),c(\mathit{out}))$ holds, where $c(-)$ drops the
+exponent field.
+\end{theorem}
+
+Saturating the count upgrades a band statement to a line statement. A
+\emph{density book} is a triple of vectors $(\mu,v,b)$ of common length $n$; the
+mixture attached to it is $G(x)=\sum_i b_i p(v_i)(x-\mu_i)$ with
+$p(v)(y)=e^{-y^2/(2v)}/\sqrt{2\pi v}$. The refined bound $\mathrm{refined}$,
+the counts $V$ and $D$, and the key book $v_3(\Bk)$ are defined in
+Section~\ref{sec:saturation} (Definition~\ref{def:density}).
+
+\begin{theorem}[Global saturation]\label{thm:global-intro}
+Let $\Bk$ be a nonempty valid book such that every key mass
+$\sum_{t:(\mu_t,v_t)=p}a_t$ is nonzero for $p\in\mathrm{keys}(\Bk)$. Let
+$\Cs,\mathit{out}$ be lists of adaptive cells with
+$\vrun(\Bk,L,R,\Cs)=\mathrm{some}(\mathit{out})$, let
+$C=\mathrm{refined}(v_3(\Bk))$, and suppose $|\mathit{out}|=C$. Then there is an
+injective map $z\colon\{1,\dots,C\}\to\R$ such that $\F_\Bk(z_i)=0$ and
+$\F_\Bk'(z_i)\ne0$ for every $i$, and such that for every real $x$,
+\[
+  \F_\Bk(x)=0 \iff x=z_i \text{ for some } i .
+\]
+\end{theorem}
+
+The hypothesis $|\mathit{out}|=C$ is a genuine condition; the example below shows
+that it can fail. Finally, the example itself is a theorem about two explicit
+density books. Write $\mathrm{AB}$ for the density book with $\mu=(0,0)$,
+$v=(9,4)$, $b=(-2,1)$, and $\mathrm{ABC}$ for the one with $\mu=(0,0,0)$,
+$v=(9,4,3)$, $b=(-2,1,1)$.
+
+\begin{theorem}[The unused allowance]\label{thm:unused-intro}
+Both $\mathrm{AB}$ and $\mathrm{ABC}$ are reduced; $G_{\mathrm{AB}}(x)<0$ for
+all real $x$; $H_{\mathrm{ABC}}(3,0)>0$; $D_{\mathrm{ABC}}(3)=0$;
+$\mathrm{refined}(\mathrm{AB})=\mathrm{refined}(\mathrm{ABC})=2$; and there
+exist reals $x_1<0<x_2$ with $G_{\mathrm{ABC}}(x_1)=G_{\mathrm{ABC}}(x_2)=0$.
+\end{theorem}
+
+Here $H$ and $D$ are the auxiliary counts of the width-layer theorem,
+recalled in Definition~\ref{def:refined}; the reader may think of
+$D(t)$ as the number of variance-$t$ terms whose coefficient has the opposite
+sign to the field generated by the wider terms. The two books have the same
+refined bound $2$; the two-term book $\mathrm{AB}$ has no zeros at all, so its
+allowance is unused, while the three-term book $\mathrm{ABC}$ has two zeros and
+uses it. The example is proved by exact identities (Section~\ref{sec:saturation},
+Table~\ref{tab:unused}).
+
+\subsection{Relation to companion developments and to the literature}
+
+The results sit in a line of Lean~4 formalizations. The workspace
+\texttt{sharkquant-gamma-zero-geometry-v2} treats equal-width mixtures whose
+centres are strictly monotone and whose masses are nonzero:
+\texttt{gz\_variation} bounds the total order of vanishing of the zeros by the
+number of sign changes of the coefficient sequence (the common-variance case of
+Laguerre's generalized Descartes rule; see \cite[Theorem~3.1]{jameson}),
+\texttt{gz\_complete\_brackets}
+shows that the bound is attained when that many brackets with pairwise disjoint
+interiors and opposite endpoint signs are given, and \texttt{gz\_small\_width}
+gives attainment at small equal width; \texttt{gz\_hidden\_pair} is a
+heterogeneous-width statement (widths $1$ and $2$) constructing a two-term
+mixture with zeros at any prescribed pair $u<v$. The saturation argument of that
+development is the equal-width ancestor of the present mechanism. The workspace
+\texttt{sharkquant-gaussian-width-layer-theorem-v3} refines the zero count by
+variance layers: for a reduced density book it proves that the total order of
+vanishing of the zeros is at most the combinatorial bound
+$\mathrm{refined}=V+2\sum_{t\in\mathrm{lower}}D(t)$
+(\texttt{gaussian\_width\_layer\_v3}; the zero-counting induction is ported into
+the present tree so that the development is self-contained). The sum grants an
+allowance of $2$ to each narrower term whose coefficient opposes the sign of the
+wider field at its centre; the unused-allowance example of
+Section~\ref{sec:saturation} exhibits two books with the same refined bound $2$,
+one with no zeros and one with two. The workspace
+\texttt{sharkquant-certified-gamma-flip-v4} is about the fixed-$64$ checker and
+proves three separate statements. \texttt{sq4\_enclose} is an enclosure theorem
+for every valid book and every rational cell $l\le r$, with no verdict and no
+acceptance hypothesis: for the singleton $(1,0,1)$ on $[12,25/2]$ the V4
+	exttt{test} returns false, yet the enclosure still contains the endpoint value
+at $x=12$.
+\texttt{sq4\_band} is a conditional ledger: any run that returns an output
+satisfies $\Complete$. \texttt{sq4\_saturate} is a separate theorem about an
+arbitrary continuous function with a finite vanishing-order cap and strict sign
+brackets with pairwise disjoint interiors; it concludes that the brackets capture
+all simple zeros on the line and involves no rational box checker. The companion
+discussion points to the tail obstruction and leaves termination open. The
+workspace \texttt{sharkquant-adaptive-flip-certification-v5} replaced the fixed
+order by an adaptive one and posed \texttt{SQ5.terminate}, a uniform-small-cell
+claim about two local predicates \texttt{testNoZero} and \texttt{testSimple} (the
+latter using exact real endpoint signs): for every $N>0$ and every rational
+interval of small length with nonzero endpoint values, one of the two holds.
+That statement quantifies over all $N>0$, imposes no mesh, and lacks $l<r$, so it
+admits degenerate cells $l=r$; its kernel-checked disproof uses the point cell
+$l=r=2$ at $N=1$. The V5 tiling checker already requires $l<r$ in
+\texttt{vchain}, exactly as the present checker does, so the disproof concerns
+the local-test proposition, not the tiling checker: the point cell $l=r=2$ at
+$N=10$ passes \texttt{vtest}, yet \texttt{vchain} and \texttt{vrun} reject the
+band tiling that includes it. The formal development of the present paper
+replaces \texttt{SQ5.terminate} by Theorem~\ref{thm:main}, and proves the
+adaptive enclosure, the tail threshold, robustness with respect to coefficient
+and variance intervals, the transfer to density books, the saturation theorem,
+and the unused-allowance example.
+
+On the literature side, the closest zero-counting results are the distinct-zero
+bound $2(k-1)$ of Kalai--Moitra--Valiant \cite{kmv} and
+Moitra--Valiant \cite[Prop.~19]{mv} mentioned above, and the Pfaffian finiteness
+theory of Khovanskii \cite{khovanskii}. The certificate is in the tradition of
+interval arithmetic \cite{moore,neumaier} and validated numerics \cite{tucker};
+what is different here is that the enclosure, the branching logic and the
+uniqueness argument are all inside the proof kernel, so the trust anchor is a
+kernel theorem rather than a floating-point implementation. The formalizations
+of the four-colour theorem \cite{gonthier} and of the Kepler conjecture
+\cite{hales} are the natural reference points for machine-checked mathematics;
+the present development is a small instance of the same practice, carried out in
+Lean~4 \cite{lean4} over mathlib \cite{mathlib}.
+
+Closest to the smoothing step of Section~\ref{sec:saturation} is the literature
+on Gaussian smoothing of signed measures. Convolution with $p(t)$ is the heat
+semigroup at time $t$ in the convention $\partial_t u=\tfrac12\partial_{xx}u$.
+The variation-diminishing property of a single Gaussian convolution is
+classical: Schoenberg announced the sign-variation characterization in 1948
+\cite[pp.~165--166]{schoenberg1948} and proved it in his 1950 paper
+\cite[Theorem~1 and \S\S2--4]{schoenberg1950}, for convolution with a P\'olya
+frequency function, which includes the Gaussian; he credits the Gaussian case
+to P\'olya \cite{polya1933,polya1913}. The kernel
+$e^{-(x-y)^2}/\sqrt{\pi}$ of that source is $p(1/2)$ in the present notation,
+and spatial dilation gives the other positive times. The heat-equation
+literature is a later line: Hummel--Gidas \cite[Theorem~2.1]{hummelgidas} study
+zero crossings of solutions of the heat equation, in terms of components of the
+zero-crossing set that meet the initial time plane; Kalai--Moitra--Valiant
+\cite{kmv} cite that theorem for the analytic zero-counting step in their proof
+of the distinct-zero bound, in their own one-dimensional count formulation.
+Zhang--Zhang \cite[Lemmas~B.6--B.8]{zhangzhang} prove sign-change bounds for
+Gaussian smoothing of signed measures and, in Lemma~B.8(ii), a one-atom
+distinct-zero refinement: smoothing a Gaussian combination together with one
+unit atom adds at most two distinct zeros. Fan et al.\ \cite[{\S}2.1]{fan}
+instead count zeros with multiplicity for the Gaussian transform of a
+real-analytic source under its growth hypothesis, and in their gap analysis
+\cite[{\S}4.1]{fan} apply the multiplicity form to a signed atomic source,
+tracing the method to total positivity. The equal-width counterpart is the
+classical generalized Descartes rule for exponential sums: factoring the positive
+$e^{-x^2/(2v)}/\sqrt{2\pi v}$ from a layer of common variance $v$ leaves
+$\sum_i b_i e^{-\mu_i^2/(2v)}e^{(\mu_i/v)x}$; listing the layer by increasing
+centre makes the exponents $\mu_i/v$ strictly ordered and the coefficient signs
+are those of the $b_i$, so Jameson \cite[Theorem~3.1]{jameson} (Laguerre's
+extension of Descartes' rule) bounds its total order of zeros by $V$. The bound
+of Theorem~\ref{thm:widthlayer} is a mixed-variance, sign-sensitive refinement,
+counts the total order of vanishing and allows any finite number of atoms in a
+layer, and it is proved inside the present Lean tree rather than imported.
+
+\subsection{Scope and standing objections}\label{sec:scope}
+
+The claims are deliberately narrow. We collect up front what they do not assert.
+
+\emph{Existence, not an algorithm.} Theorem~\ref{thm:main} asserts that accepted
+dyadic tilings exist at every resolution $k\ge k_0$. It does not exhibit a
+procedure that finds one, it gives no bound on the computational cost of finding
+one, and it does not assert that a particular adaptive strategy terminates. The
+proof does give explicit thresholds $T_1,T_2,T_3$ and an explicit bracket rule
+$dI(z)=\lfloor u\rfloor-K$, $dJ(z)=\lceil u\rceil+K$ for each zero, and the
+constants depend only on the margin data; but the margin data
+$(\varepsilon,m,\beta)$ are obtained from compactness, not computed. What is
+formalized is the mathematical existence statement, and nothing about running
+time.
+
+\emph{Simple zeros only.} Both the dyadic theorem and the acceptance test exclude
+multiple zeros. A zero $z$ with $\F_\Bk'(z)=0$ is invisible to
+Theorem~\ref{thm:main}, and a cell whose endpoints include a zero is rejected
+because the sign test is strict. The point is not aesthetic: the earlier
+workspace \texttt{sharkquant-adaptive-flip-certification-v5} posed the
+uniform-small-cell claim \texttt{SQ5.terminate} about its two local predicates
+\texttt{testNoZero} and \texttt{testSimple}, quantifying over every $N>0$ and
+every rational interval of small length with nonzero endpoint values, without
+requiring $l<r$; its own kernel-checked disproof shows that claim is false. For
+the single-term book $(1,0,1)$ on $\Icc{2,3}$ the degenerate cell $l=r=2$ with
+$N=1$ has value box $\Icc{0,1/3}$, which passes neither test; the degenerate cell
+is only the chosen witness, since the same book at $N=1$ fails on every
+nondegenerate cell $\Icc{2,2+\delta'}$ with rational $0<\delta'\le1$, of
+arbitrarily small length. Both tiling checkers already require positive cell
+width: \texttt{vchain} tests $c.l<c.r$ in V5 and in the present development, so
+the disproof bears on the local-test claim, not on the tiling checker. The
+present theorem keeps the width guard and replaces the uniform-small-cell claim
+by the dyadic resolution $N=2^k$ with $k$ large. Zeros at which $\F_\Bk'$
+vanishes, and zeros at the band endpoints, are outside the formal statement.
+
+\emph{One dimension, flat space.} The ambient space is a line; the main local
+correctness step uses only the intermediate value theorem and Rolle's theorem.
+The margin construction also uses compactness of closed bounded intervals, and
+the ported width-layer bound uses integration and differentiation under the
+integral sign in addition to Rolle's theorem, all within mathlib. There is no
+degree theory, no winding number and no index theory, and consequently no
+curved-space or higher-dimensional analogue is claimed. A two-parameter book
+(spot and volatility, or a surface of log-spot against expiry) would turn the
+count into a question about a discriminant locus, which is not attempted.
+
+\emph{No conditional hypotheses.} Nothing in the paper is conditional on an
+unproved hypothesis. The only external inputs are elementary real analysis in
+mathlib: the analysis of the exponential, compactness on closed bounded
+intervals, integration and differentiation under the integral sign, the
+intermediate value theorem and Rolle's theorem. The problem is a self-posed
+structural calculation about an explicit procedure, not a pre-existing open
+conjecture. The $v_3$ transfer and the saturation theorem do depend on the
+width-layer bound; that bound is proved in the same Lean tree, so the dependency
+is internal, not conjectural.
+
+\emph{The surplus term is not exact.} The quantity $\mathrm{refined}$ is an upper
+bound, not a count. The book $\mathrm{AB}$ has $\mathrm{refined}=2$ and no zeros;
+the same book with one extra, narrower bump added has two zeros and the same
+refined bound $2$. Thus the saturation hypothesis $|\mathit{out}|=C$ in
+Theorem~\ref{thm:global-intro} cannot be dropped, and the theorem says nothing
+about bands whose accepted partition flags fewer than $C$ cells.
+
+\emph{The financial reading is a model.} The derivation of \eqref{eq:F} from
+Black--Scholes takes one volatility per vanilla and ignores the smile, the term
+structure and early exercise. It produces a real signed mixture up to the
+positive factor $e^x$, not generally an exact rational book: a book built from
+real contract parameters reaches the rational checker only after rounding, and
+no formal statement here asserts that rounding preserves zeros or signs. What is
+certified is a simple zero, and a simple zero is a sign change; a zero of higher
+order need not be a flip. The theorems certify the mixture class; they do not
+validate the model that produces it, and no market data are used anywhere in the
+paper.
+
+\subsection{Organization}
+
+Section~\ref{sec:defs} fixes the data structures, the adaptive boxes and the
+checker. Section~\ref{sec:enclose} proves the adaptive enclosure, the tail
+statements, the coefficient and variance robustness results and the
+$\varepsilon$-materiality criterion. Section~\ref{sec:soundness} proves soundness
+of the checker, the partial ledger, the gamma bridge and the smooth analytic
+estimates. Section~\ref{sec:dyadic} proves the dyadic existence theorem.
+Section~\ref{sec:saturation} treats the transfer to density books, the
+saturation theorem and the unused allowance.
+Section~\ref{sec:verification} records the formal verification and a worked
+instance, and Section~\ref{sec:discussion} discusses what the certificate does
+and does not buy. Appendix~\ref{app:statements} reproduces the formal statements
+in mathematical notation.
+\section{Books, boxes and the adaptive checker}\label{sec:defs}
+
+All rational arithmetic below is exact: no rounding and no floating point number
+enters any definition. Rationals are cast to reals when compared with a real
+value, and $\Icc{l,r}$ denotes the real interval $\{x\in\R: l\le x\le r\}$ when
+the endpoints are rationals.
+
+\begin{definition}[Books]\label{def:book}
+A \emph{book} is a finite list $\Bk=\big((a_1,\mu_1,v_1),\dots,(a_n,\mu_n,v_n)\big)$
+of triples in $\Q^3$, with $n\ge0$. It is \emph{valid} if $v_t>0$ for all $t$.
+For a valid book, define
+\[
+  \F_\Bk(x)=\sum_{t=1}^{n}a_t\exp\!\left(-\frac{(x-\mu_t)^2}{2v_t}\right),
+  \qquad x\in\R,
+\]
+and write $\F_\Bk'$ for its derivative. (Each summand is $C^\infty$ when $v_t>0$,
+so $\F_\Bk$ is $C^\infty$; the formal statement uses the totalized derivative
+\texttt{deriv}, which agrees with the classical one here. In fact the formal
+definition of $\F_\Bk$ is meaningful for every rational $v_t$, including $v_t=0$,
+because Lean's division is total; validity is used wherever positivity of a
+variance matters.)
+\end{definition}
+
+The empty book is valid and has $\F_\Bk\equiv0$. A book with all $a_t=0$ is valid
+and has the same mixture; no nondegeneracy other than validity is assumed
+anywhere in Sections~\ref{sec:defs}--\ref{sec:dyadic}.
+
+\begin{definition}[Interval arithmetic]\label{def:boxes}
+For $U=\Icc{u^-,u^+}$ and $W=\Icc{w^-,w^+}$ put
+\[
+  U\otimes W=\Big[\min\{u^\pm w^\pm\},\ \max\{u^\pm w^\pm\}\Big],
+\]
+the hull of the four corner products, and let $U+W=\Icc{u^-+w^-,u^++w^+}$. For a
+term $t=(a,\mu,v)$ and rationals $l\le r$ put
+\[
+  A=l-\mu,\quad B=r-\mu,\qquad
+  s_t^-=\min\{A^2,\,AB,\,B^2\},\quad s_t^+=\max\{A^2,\,B^2\},
+\]
+and, for $N\in\mathbb N$ with $N\ge1$,
+\[
+  p_t(l,r)=\frac{\max(0,s_t^-)}{2v},\qquad
+  q_t(l,r)=\frac{s_t^+}{2v},
+\]
+and
+\[
+  \kappa_t(l,r;N)=
+  \left[\ \Big(\max\big(0,1-\tfrac{q_t(l,r)}{N}\big)\Big)^{N},\ \
+  \frac{1}{\big(1+\tfrac{p_t(l,r)}{N}\big)^{N}}\ \right].
+\]
+Note that $s_t^-$ and $s_t^+$ are the two endpoints of the interval
+$\Icc{A,B}\otimes\Icc{A,B}$, since $AB\le\max(A^2,B^2)$. For a book $\Bk$ and
+rationals $l\le r$ define the rational intervals
+\begin{align*}
+  V_{\Bk,N}(l,r)&=\sum_{t\in\Bk} a_t\otimes\kappa_t(l,r;N),\\
+  D_{\Bk,N}(l,r)&=\sum_{t\in\Bk}
+     a_t\otimes\kappa_t(l,r;N)\otimes
+     \left[\frac{\mu_t-r}{v_t},\ \frac{\mu_t-l}{v_t}\right],
+\end{align*}
+the sums being interval sums. The value box is $V_{\Bk,N}(l,r)$ and the slope box
+is $D_{\Bk,N}(l,r)$; in the formal development they are the two values
+\texttt{boxN B N l r false} and \texttt{boxN B N l r true}.
+\end{definition}
+
+The fixed-$64$ boxes of the companion development are the special case
+$\kappa_t(l,r;64)$ with $64$ in place of $N$. Note that both endpoints of
+$\kappa_t(l,r;N)$ are rational numbers: the lower one because $N$ is a positive
+integer, the upper one because the denominator $1+p_t/N$ is a positive rational.
+
+\begin{definition}[Verdicts]\label{def:verdicts}
+For a rational interval $U=\Icc{u^-,u^+}$ write
+$\away(U)$ if $0<u^-$ or $u^+<0$, and for two intervals $U,W$ write $\opp(U,W)$
+if $(u^+<0\ \text{and}\ 0<w^-)$ or $(w^+<0\ \text{and}\ 0<u^-)$. Both are
+Boolean functions of rational data, evaluated by exact comparison.
+\end{definition}
+
+\begin{definition}[Adaptive cells and the checker]\label{def:vcell}
+An \emph{adaptive cell} is a quadruple $c=(l,r,N,\varphi)$ with $l,r\in\Q$,
+$N\in\mathbb N$ and $\varphi\in\{0,1\}$; dropping the exponent gives the
+\emph{ordinary cell} $c^{\square}=(l,r,\varphi)$, denoted by $c(-)$ in
+Theorem~\ref{thm:vrunsound-intro}. Put
+\[
+  \vtest(\Bk,c)=\big(0<N\big)\wedge
+  \begin{cases}
+    \opp\big(V_{\Bk,N}(l,l),V_{\Bk,N}(r,r)\big)\wedge \away\big(D_{\Bk,N}(l,r)\big),
+       & \varphi=1,\\[2pt]
+    \away\big(V_{\Bk,N}(l,r)\big), & \varphi=0 .
+  \end{cases}
+\]
+For rational $R$ define $\vchain_R(x,\Cs)$ by recursion on the list $\Cs$ of
+adaptive cells: $\vchain_R(x,[\,])$ is $x=R$, and
+$\vchain_R(x,c::\Cs')$ is $(x=c.l)\wedge(c.l<c.r)\wedge\vchain_R(c.r,\Cs')$.
+Set
+\[
+  \vcheck(\Bk,L,R,\Cs)=\big(\forall t\in\Bk,\ v_t>0\big)\wedge(L<R)\wedge
+  \vchain_R(L,\Cs)\wedge\big(\forall c\in\Cs,\ \vtest(\Bk,c)\big),
+\]
+let $\vhits(\Cs)$ be the sublist of cells with $\varphi=1$, and let
+\[
+  \vrun(\Bk,L,R,\Cs)=
+  \begin{cases}
+    \mathrm{some}(\vhits(\Cs)), & \vcheck(\Bk,L,R,\Cs),\\
+    \mathrm{none}, & \text{otherwise}.
+  \end{cases}
+\]
+\end{definition}
+
+Thus an adaptive cell carries its own resolution $N$; the checker permits
+different cells of one partition to use different exponents, and the dyadic
+theorem of Section~\ref{sec:dyadic} proves the stronger statement that a single
+resolution $N=2^k$ serves all cells at once. A chain is a finite tiling of the
+band by closed intervals glued end to end; it is checked in a single pass.
+
+\begin{definition}[Correctness and completeness]\label{def:correct}
+For a function $f\colon\R\to\R$, an ordinary cell $c=(l,r,\varphi)$, and the
+numbers $\midpt(c)=(l+r)/2$, $\rad(c)=(r-l)/2$, let
+\[
+  \Complete(f,L,R,\Cs,\mathit{out})
+\]
+be the conjunction of the following five conditions:
+\begin{enumerate}[label=(\roman*),itemsep=1pt,topsep=2pt]
+\item $L<R$ and $\mathit{out}=\hits(\Cs)$, the sublist of cells with $\varphi=1$;
+\item $l(c)<r(c)$, $\Closed(c)=\Icc{l,r}\subseteq\Icc{L,R}$, and
+      $\Correct(f,c)$ for every $c\in\Cs$;
+\item every $x\in\Icc{L,R}$ lies in $\Closed(c)$ for some $c\in\Cs$;
+\item for $c$ occurring before $c'$ in the list $\Cs$, $r(c)\le l(c')$;
+\item $f(L)\ne0$ and $f(R)\ne0$;
+\end{enumerate}
+where $\Correct(f,c)$ means the following. In the branch $\varphi=0$ it is
+$\forall y\in\Closed(c),\ f(y)\ne0$. In the branch $\varphi=1$ it is the
+conjunction of
+\[
+  f(l)f(r)<0,\qquad \forall y\in\Closed(c),\ f'(y)\ne0,
+\]
+with the existence of $z\in\Ioo{l,r}$ such that
+\[
+  f(z)=0,\qquad f'(z)\ne0,\qquad |z-\midpt(c)|\le\rad(c),\qquad
+  \text{and}\qquad \forall y\in\Closed(c),\ f(y)=0\Rightarrow y=z .
+\]
+\end{definition}
+
+In the formalization the predicate is split into \texttt{Closed}, the two
+branches of \texttt{Correct}, and \texttt{Complete}; the five conditions above are
+the conjuncts of \texttt{Complete}. Clause (vi) of the companion $v_4$ ledger,
+which produced an injective witness map as part of the predicate, is not part of
+$\Complete$ here: the witness map is obtained in Theorem~\ref{thm:global-intro}
+from a count, not built into the local definition.
+
+\begin{definition}[Density books and the refined bound]\label{def:density}\label{def:refined}
+A \emph{density book} of size $n$ is a triple $\Bk=(\mu,v,b)$ with
+$\mu,v,b\in\R^n$. It is \emph{reduced}, written $\mathrm{Reduced}(\Bk)$, if
+$0<n$, $\ 0<v_i$ and $b_i\ne0$ for all $i$, and the pairs $(\mu_i,v_i)$ are
+pairwise distinct. Put
+\[
+  p(v)(y)=\frac{e^{-y^2/(2v)}}{\sqrt{2\pi v}}
+  \quad (v>0),\qquad
+  G_{\Bk}(x)=\sum_{i=1}^{n} b_i\,p(v_i)(x-\mu_i).
+\]
+Let $\mathrm{wide}(\Bk)=\{i:\forall j,\ v_j\le v_i\}$ be the set of indices of
+maximal variance, and define the integer counts
+\begin{align}
+  V(\Bk)&=\#\Big\{(i,j)\in\mathrm{wide}\times\mathrm{wide}:
+     \mu_i<\mu_j,\ b_i b_j<0,\ \text{and no } k\in\mathrm{wide}\text{ has }
+     \mu_i<\mu_k<\mu_j\Big\},\notag\\
+  \mathrm{lower}(\Bk)&=\{t\in\{v_1,\dots,v_n\}:\exists i,\ t<v_i\},\notag\\
+  H_\Bk(t,x)&=\sum_{i:\,t<v_i} b_i\,p(v_i-t)(x-\mu_i)\qquad(t\ge 0),\notag\\
+  D_\Bk(t)&=\#\big\{i:\ v_i=t\ \text{and}\ b_i\,H_\Bk(t,\mu_i)<0\big\},
+  \qquad t>0,\notag
+\end{align}
+and set
+\begin{equation}\label{eq:refined}
+  \mathrm{refined}(\Bk)=V(\Bk)+2\sum_{t\in\mathrm{lower}(\Bk)}D_\Bk(t).
+\end{equation}
+\end{definition}
+
+The first summand $V(\Bk)$ counts the sign-alternating adjacent pairs inside the
+widest variance layer; the sum over $t$ counts, for every variance layer $t$
+that is not the widest, the terms whose coefficient opposes the sign of the
+field $H_\Bk(t,\cdot)$ generated by the wider terms at their centres, each
+weighted by $2$. At $t=0$ the index set in $H_\Bk(0,x)$ is all of
+$\{1,\dots,n\}$, since the book is reduced and $v_i>0$, so
+$H_\Bk(0,\cdot)=G_\Bk$. Section~\ref{sec:saturation} uses the following bound, proved in
+the same Lean tree.
+
+\begin{theorem}[Width-layer bound, imported]\label{thm:widthlayer}
+Let $\Bk$ be a reduced density book of size $n$. Then the zero set of
+$G_\Bk$ is finite; if $k(x)$ is the order of vanishing of $G_\Bk$ at a zero $x$
+(the least $k\ge1$ with the $k$-th iterated derivative nonzero at $x$), then
+\[
+  \sum_{x:\,G_\Bk(x)=0} k(x)\ \le\ \mathrm{refined}(\Bk).
+\]
+In particular $\mathrm{refined}(\Bk)\le 2n-|\mathrm{wide}(\Bk)|-1\le 2n-2$.
+\end{theorem}
+
+The proof of Theorem~\ref{thm:widthlayer} is the content of the ported modules
+\texttt{Lemmas.V3A}--\texttt{Lemmas.V3Bound}; it is not repeated here. Its
+mechanism is a variance-layer induction, and both of its steps are one-sided.
+If $s<t$, no variance lies strictly between $s$ and $t$, and the variance-$t$
+layer is nonempty, then that layer sits in $H_\Bk(s,\cdot)$ but not in
+$H_\Bk(t,\cdot)$, and
+\[
+  H_\Bk(s,x)=\int_\R p(t-s)(x-y)\,H_\Bk(t,y)\,dy
+  \;+\;\sum_{i:\,v_i=t} b_i\,p(t-s)(x-\mu_i);
+\]
+the smoothing step then gives: if the zeros of $H_\Bk(t,\cdot)$ have total order
+of vanishing at most $z$, then those of $H_\Bk(s,\cdot)$ have total order at most
+$z+2D_\Bk(t)$. The extra $2D_\Bk(t)$ is the allowance for the atoms of the
+variance-$t$ layer whose coefficient opposes the sign of $H_\Bk(t,\cdot)$ at the
+atom's centre; each costs at most two, counted with multiplicity. The inequality
+is one-sided, as Remark~\ref{rem:onesided} illustrates. The conjugated step runs
+the same way: if every finite vanishing witness of $h f'-a f$ on a convex interval
+has total weight at most $L$, then every such witness of $f$ has total weight at
+most $L+1$, and this is the direction the induction uses. At the top layer only
+the widest variance occurs, and its sign changes ($V$ of them) start the
+induction. Concretely, for terms of a common variance $v$, list the layer by
+increasing centre $\mu_i$; factoring the positive
+$e^{-x^2/(2v)}/\sqrt{2\pi v}$ then leaves the exponential sum
+$\sum_i b_i e^{-\mu_i^2/(2v)}e^{(\mu_i/v)x}$, whose exponents $\mu_i/v$ are
+strictly ordered and whose coefficient signs are those of the $b_i$; Jameson
+\cite[Theorem~3.1]{jameson} (Laguerre's extension of Descartes' rule) bounds its
+total order of zeros by $V$. The smoothing step is Gaussian convolution, that
+is, the heat semigroup at time $t-s$; the classical variation-diminishing
+property of Gaussian convolution
+\cite{polya1933,schoenberg1948,schoenberg1950}, in its heat-equation form
+\cite{hummelgidas}, and the sign-change bound of Zhang--Zhang
+\cite{zhangzhang} are its ancestors, and the reader may consult \cite{kmv,mv}
+for the unrefined distinct-zero predecessor.
+
+\begin{remark}[The allowance is one-sided]\label{rem:onesided}
+Let $\mu=(0,0,0)$, $v=(11,6,5)$, $b=(-2,1,1/10)$ and take the heat levels
+$s=1$ and $t=5$. Then
+$H_\Bk(5,x)=e^{-x^2/12}(2\pi)^{-1/2}\big(-2/\sqrt6+e^{-5x^2/12}\big)$ has
+exactly two simple zeros, at $x=\pm\sqrt{(12/5)\log(\sqrt6/2)}$, while
+\[
+  H_\Bk(1,x)=e^{-x^2/20}(2\pi)^{-1/2}
+  \Big(-\frac{2}{\sqrt{10}}+\frac{e^{-x^2/20}}{\sqrt5}+\frac{e^{-3x^2/40}}{20}\Big)<0
+\]
+for every real $x$, since the parenthesis is at most
+$-2/\sqrt{10}+1/\sqrt5+1/20<0$. Moreover $D_\Bk(5)=0$, because the only
+variance-$5$ term has $b_3H_\Bk(5,0)>0$. Since $H_\Bk(6,x)=-2p(5)(x)$ has no zero, the
+counts of zeros of $H_\Bk(t,\cdot)$ at the layers $t=6,5,1$ are $0,2,0$: the
+count is not monotone along the layers. Moreover $D_\Bk(5)=0$, and the
+inequality $\mathrm{ord}(H_\Bk(1,\cdot))\le
+\mathrm{ord}(H_\Bk(5,\cdot))+2D_\Bk(5)$ is strict. (This example is elementary
+arithmetic, outside the formal statements.)
+\end{remark}
+
+\begin{definition}[Key book and key masses]\label{def:keys}
+For a book $\Bk$ let
+\[
+  \mathrm{keys}(\Bk)=\text{the list of distinct pairs }(\mu_t,v_t)\text{ occurring in }\Bk,
+\]
+in the order of their last occurrences, and for a pair $p=(\mu,v)$ let
+\[
+  \mathrm{massAt}(\Bk,p)=\sum_{t:\,(\mu_t,v_t)=p} a_t .
+\]
+If $\mathrm{keys}(\Bk)=\big((\mu^{(1)},v^{(1)}),\dots,(\mu^{(m)},v^{(m)})\big)$,
+the \emph{key density book} $v_3(\Bk)$ is the reduced-book candidate of size
+$m$ with
+\[
+  \mu_i=\mu^{(i)},\qquad v_i=v^{(i)},\qquad
+  b_i=\mathrm{massAt}(\Bk,(\mu^{(i)},v^{(i)}))\cdot\sqrt{2\pi v^{(i)}} .
+\]
+If $\Bk$ is a valid book, then $G_{v_3(\Bk)}=\F_\Bk$
+(Theorem~\ref{thm:v3eq}); if moreover $\Bk\ne\emptyset$ and all key masses are
+nonzero, then $v_3(\Bk)$ is a reduced density book
+(Theorem~\ref{thm:v3red}).
+\end{definition}
+
+We end the section with a remark on the constants that recur in the error
+analysis of Section~\ref{sec:dyadic}. For a term $t=(a,\mu,v)$ and a band
+$\Icc{L,R}$ put
+\[
+  M_t=\max\{|L-\mu|,\ |R-\mu|\},\qquad D_t=\frac{M_t}{v},\qquad Q_t=\frac{M_t^2}{2v},
+\]
+and for a book define the nonnegative reals
+\begin{equation}\label{eq:errconst}
+  \begin{gathered}
+    \mathrm{errC}_0=\sum_t |a_t|\,2D_t,\qquad
+    \mathrm{errE}_0=\sum_t |a_t|\,Q_t^2,\\
+    \mathrm{errC}_1=\sum_t |a_t|\Big(2D_t^2+\frac1v\Big),\qquad
+    \mathrm{errE}_1=\sum_t |a_t|\,D_t\,Q_t^2,\\
+    W=\mathrm{errC}_0+\frac{\mathrm{errE}_0}{R-L}.
+  \end{gathered}
+\end{equation}
+For a cell $\Icc{l,r}\subseteq\Icc{L,R}$ and a term $t$, the per-term error paid
+by the adaptive box is $\mathrm{bandErr}_t=2D_t(r-l)+Q_t^2/N$; summing over the
+book produces the four constants above times $(r-l)$ and $1/N$. For a grid of
+spacing $h=(R-L)/N$ a unit cell pays $\mathrm{errC}_0 h+\mathrm{errE}_0/N=Wh$,
+which is the sense in which $W$ is a per-step error. The formal names are
+\texttt{bandM}, \texttt{bandD}, \texttt{bandQ}, \texttt{bandErr},
+\texttt{errC0}, \texttt{errE0}, \texttt{errC1}, \texttt{errE1} and
+\texttt{errW}.
+\section{Enclosing the mixture at adaptive precision}\label{sec:enclose}
+
+\subsection{Scalar inequalities}
+
+The adaptive kernel rests on two scalar lemmas, both proved in the formal
+development (\texttt{Lemmas.EncloseN} and \texttt{Lemmas.DyadicErrA}).
+
+\begin{lemma}[Scalar exponential bounds]\label{lem:scalar}
+Let $N\ge1$ be an integer and $u\ge0$ a real number. Then
+\[
+  \Big(\max\big(0,1-\tfrac{u}{N}\big)\Big)^{N}\ \le\ e^{-u}\ \le\
+  \frac{1}{\big(1+\tfrac{u}{N}\big)^{N}},
+\]
+and each of the two gaps is at most $u^2/N$.
+\end{lemma}
+
+\begin{proof}
+Write $A=\max(0,1-u/N)$ and $T=(1+u/N)^{-1}$. If $u\ge N$ then $A=0$ and
+$A\le e^{-u}$ is trivial; if $u<N$ then $1-u/N\ge0$ and the elementary
+inequality $1-t\le e^{-t}$ at $t=u/N$ gives $1-u/N\le e^{-u/N}$; raising to the
+$N$-th power yields $A^N\le e^{-u}$. For the upper bound, $1+t\le e^t$ at
+$t=u/N$ gives $1+u/N\le e^{u/N}$, hence $e^{-u}\le T^N$.
+
+For the gap, put $y=u/N\ge0$. If $y\le1$ then
+\[
+  T-A=\frac{1}{1+y}-(1-y)=\frac{y^2}{1+y}\in[0,y^2];
+\]
+if $y\ge1$ then $A=0$ and $0\le T=1/(1+y)\le1\le y^2$. Thus in both cases
+$0\le T-A\le y^2$. Since $0\le A\le T\le1$,
+\[
+  T^N-A^N=(T-A)\big(T^{N-1}+T^{N-2}A+\cdots+A^{N-1}\big)\le (T-A)\,N\le Ny^2=\frac{u^2}{N}.
+\]
+As $e^{-u}$ lies between $A^N$ and $T^N$, each of the two gaps is at most
+$T^N-A^N\le u^2/N$.
+\end{proof}
+
+The same proof, with the two ends applied to different bounds, gives the
+two-sided version that drives the error estimates of
+Section~\ref{sec:dyadic}.
+
+\begin{lemma}[Sandwich with two-sided error]\label{lem:sandwich}
+Let $N\ge1$ and let $p,S,q$ be reals with $0\le p\le S\le q$. Then
+\[
+  \Big(\max\big(0,1-\tfrac{q}{N}\big)\Big)^{N}\le e^{-S}\le
+  \frac{1}{\big(1+\tfrac{p}{N}\big)^{N}},
+\]
+and each gap is at most $q^2/N+(q-p)$.
+\end{lemma}
+
+\begin{proof}
+The lower inequality follows from Lemma~\ref{lem:scalar} at $u=q$ and the
+monotonicity of $e^{-u}$: $A(q)^N\le e^{-q}\le e^{-S}$. For the lower gap,
+\[
+  e^{-S}-A(q)^N=\big(e^{-S}-e^{-q}\big)+\big(e^{-q}-A(q)^N\big)\le (q-S)+\frac{q^2}{N},
+\]
+because $|e^{-a}-e^{-b}|\le|a-b|$ for $a,b\ge0$ (the derivative of $e^{-x}$ is
+$-e^{-x}$, of absolute value at most $1$). The upper inequality follows from
+Lemma~\ref{lem:scalar} at $u=p$ and $p\le S$: $e^{-S}\le e^{-p}\le T(p)^N$; the
+gap satisfies
+\[
+  T(p)^N-e^{-S}\le\big(T(p)^N-e^{-p}\big)+\big(e^{-p}-e^{-S}\big)
+  \le\frac{p^2}{N}+(S-p)\le\frac{q^2}{N}+(q-p),
+\]
+using $0\le p\le q$.
+\end{proof}
+
+\subsection{Interval arithmetic and the adaptive enclosure}
+
+\begin{lemma}[Interval arithmetic]\label{lem:mul}
+Let $U=\Icc{u^-,u^+}$ and $W=\Icc{w^-,w^+}$ be intervals of rationals. If
+$y\in U$ and $z\in W$, then $yz\in U\otimes W$; if also $y'\in U$ then
+$y+y'\in U+U$.
+\end{lemma}
+
+\begin{proof}
+For the sum this is immediate from the endpoint inequalities. For the product,
+fix $z\in W$. If $z\ge0$, the map $y\mapsto yz$ is nondecreasing on $U$, so
+$yz$ lies between $u^-z$ and $u^+z$. Each of $u^\pm z$ lies between the two
+numbers $u^\pm w^-$ and $u^\pm w^+$ (monotonicity of $w\mapsto u^\pm w$
+according to the sign of $u^\pm$), and all four numbers $u^\pm w^\pm$ are among
+the corners whose minimum and maximum define $U\otimes W$. If $z<0$ the map
+$y\mapsto yz$ is nonincreasing, so $yz$ lies between $u^+z$ and $u^-z$, and the
+same corner argument applies. Degenerate intervals have a single endpoint and
+are covered by the same reasoning.
+\end{proof}
+
+\begin{lemma}[Exponent enclosure]\label{lem:exponent}
+Let $t=(a,\mu,v)$ with rational $v>0$, let $l\le r$ be rational and
+$x\in\Icc{l,r}$. With $p_t(l,r)$ and $q_t(l,r)$ as in Definition~\ref{def:boxes},
+\[
+  p_t(l,r)\le E_t(x):=\frac{(x-\mu)^2}{2v}\le q_t(l,r).
+\]
+\end{lemma}
+
+\begin{proof}
+Let $A=l-\mu$ and $B=r-\mu$. Then $x-\mu\in\Icc{A,B}$, so Lemma~\ref{lem:mul}
+applied to $U=W=\Icc{A,B}$ gives
+$(x-\mu)^2\in\Icc{A,B}\otimes\Icc{A,B}=\Icc{s_t^-,s_t^+}$. Dividing by
+$2v>0$ preserves order: $s_t^-/(2v)\le E_t(x)\le s_t^+/(2v)$. Since
+$E_t(x)\ge0$, the left inequality may be sharpened to
+$\max(0,s_t^-)/(2v)\le E_t(x)$.
+\end{proof}
+
+\begin{theorem}[Adaptive enclosure]\label{thm:enclose}
+Let $\Bk$ be valid, $N\ge1$, $l\le r$ rational and $x\in\Icc{l,r}$. Then
+\[
+  \F_\Bk(x)\in V_{\Bk,N}(l,r)
+  \qquad\text{and}\qquad
+  \F_\Bk'(x)\in D_{\Bk,N}(l,r).
+\]
+\end{theorem}
+
+\begin{proof}
+This is the statement of Theorem~\ref{thm:enclose-intro}, proved here. We prove
+both assertions at once by induction on the book, using
+$\F_{(t::\Bk)}=a_t e^{-E_t}+\F_\Bk$ and the derivative of a single term,
+\[
+  \frac{d}{dx}\Big(a\,e^{-(x-\mu)^2/(2v)}\Big)
+  =a\,e^{-(x-\mu)^2/(2v)}\cdot\frac{\mu-x}{v},
+\]
+which is the chain rule: $(x-\mu)^2/(2v)$ has derivative $(x-\mu)/v$ and the
+minus sign turns it into $(\mu-x)/v$. Since a finite sum of differentiable
+functions has the sum of their derivatives, $\F_\Bk'(x)$ equals the sum over
+terms of these displayed derivatives.
+
+\emph{Empty book.} Both $\F_\Bk$ and $\F_\Bk'$ vanish identically, and the two
+boxes are the degenerate interval $\{0\}$.
+
+\emph{Inductive step.} Let $t$ be the first term and let $\Bk'$ be the rest;
+$\Bk'$ is valid and the induction hypothesis applies. Fix $x\in\Icc{l,r}$. By
+Lemma~\ref{lem:exponent}, $p_t(l,r)\le E_t(x)\le q_t(l,r)$. Lemma~\ref{lem:scalar}
+with $u=q_t(l,r)$ gives the lower bound
+$(\max(0,1-q_t/N))^N\le e^{-q_t}\le e^{-E_t(x)}$, and with $u=p_t(l,r)$ gives
+$e^{-E_t(x)}\le e^{-p_t}\le (1+p_t/N)^{-N}$. Hence
+$e^{-E_t(x)}\in\kappa_t(l,r;N)$. Lemma~\ref{lem:mul} then places
+$a_t e^{-E_t(x)}$ in $a_t\otimes\kappa_t(l,r;N)$, and places
+$a_t e^{-E_t(x)}(\mu_t-x)/v_t$ in
+$a_t\otimes\kappa_t(l,r;N)\otimes[(\mu_t-r)/v_t,(\mu_t-l)/v_t]$, because
+$l\le x\le r$ and $v_t>0$ give $(\mu_t-x)/v_t\in[(\mu_t-r)/v_t,(\mu_t-l)/v_t]$.
+Adding the induction hypothesis via Lemma~\ref{lem:mul} (sum soundness) yields
+both inclusions.
+\end{proof}
+
+\begin{remark}[Why the padding is a parameter]\label{rem:tail}
+At the fixed value $N=64$ the lower endpoint of $\kappa_t(l,r;N)$ vanishes as
+soon as $q_t(l,r)\ge64$. For the single-term book $[t]$ with $a_t>0$ the value
+box is then $\Icc{0,u}$ with $u>0$, which is not separated from zero, so $\away$
+cannot fire; in a sum of several terms the zero lower endpoint of one summand
+does not decide the sign of the whole value box, because another summand may
+dominate. Moreover, for any subcell $\Icc{l',r'}\subseteq\Icc{l,r}$ that still
+contains the endpoint realizing the maximum of $(x-\mu)^2$ one has
+$q_t(l',r')=q_t(l,r)$, so refining such a cell does not lower $q_t$; and when
+$E_t(x)\ge64$ at every point of the cell, every subcell keeps $q_t\ge64$. In the
+tail example $t=(1,0,1)$ on $[12,25/2]$ this holds with $q_t\ge72$ everywhere.
+This is the precise sense in which the fixed constant loses the single-term
+test at far tails; the adaptive parameter $N$ removes the obstruction for a
+single term because $q_t<N$ can always be met by choosing $N$ large enough, at
+the price of a larger integer numerator (Proposition~\ref{prop:tailpositive}
+and Figure~\ref{fig:hero}(a)).
+\end{remark}
+
+\subsection{The tail threshold}
+
+\begin{proposition}[Positive lower endpoint in a tail]\label{prop:tailpositive}
+Let $t=(a,\mu,v)$ with $v>0$, $a>0$, let $N\ge1$, and let $l,r$ be rationals
+(not necessarily $l\le r$) with $q_t(l,r)<N$. Then
+\[
+  0< \big(V_{\{t\},N}(l,r)\big)^- ,
+\]
+the lower endpoint of the value box of the single-term book $[t]$.
+\end{proposition}
+
+\begin{proof}
+Since $q_t(l,r)<N$, we have $1-q_t(l,r)/N>0$, so the lower endpoint
+$A=(\max(0,1-q_t(l,r)/N))^N=(1-q_t(l,r)/N)^N$ of $\kappa_t(l,r;N)$ is strictly
+positive. The upper endpoint $T=(1+p_t(l,r)/N)^{-N}$ is positive as well (the
+base is at least $1$ because $p_t\ge0$). The box $a\otimes\kappa_t(l,r;N)$,
+with $a$ taken as the point box $\Icc{a,a}$, has all four corner products equal
+to $aA$ and $aT$, so its lower endpoint is $\min(aA,aT)>0$ because $a>0$ and
+$A,T>0$. The value box of $[t]$ is this single summand. No ordering of $l$ and
+$r$ is used: the raw box formulas for $s_t^\pm$ and $q_t$ make sense for any two
+rational endpoints, and the proof never forms a real interval $\Icc{l,r}$.
+\end{proof}
+
+\begin{proposition}[The tail tests]\label{prop:tailtest}
+Let $t=(1,0,1)$, $l=12$, $r=25/2$. Then
+\[
+  \away\big(V_{\{t\},79}(l,r)\big)=\mathrm{true},
+  \qquad
+  \away\big(V_{\{t\},64}(l,r)\big)=\mathrm{false}.
+\]
+Both assertions are exact rational computations. Moreover, $79$ is the least
+positive integer $N$ with $q_t(l,r)<N$, and for every positive integer $N\le78$
+the lower endpoint of $\kappa_t(l,r;N)$ is $0$.
+\end{proposition}
+
+\begin{proof}
+Here $\Icc{l,r}=\Icc{12,25/2}$, so $A=12$, $B=25/2$, $s_t^-=144$,
+$s_t^+=625/4$, $p_t=144/2=72$ and $q_t=(625/4)/2=625/8=78.125$. Since $79>q_t$,
+the lower endpoint at $N=79$ is
+\[
+  \Big(1-\frac{625/8}{79}\Big)^{79}=\Big(\frac{632-625}{632}\Big)^{79}
+  =\Big(\frac{7}{632}\Big)^{79}>0,
+\]
+and the upper endpoint is $(1+72/79)^{-79}=(79/151)^{79}>0$. Hence
+$\away(V_{\{t\},79})=$ true (the lower endpoint is positive). At $N=64$ the
+base $1-625/(8\cdot64)=1-625/512$ is negative, so the lower endpoint is
+$\max(0,\cdot)^{64}=0$, while the upper endpoint $(1+72/64)^{-64}=(8/17)^{64}$
+is positive; an interval $\Icc{0,u}$ with $u>0$ is not separated from $0$, so
+$\away(V_{\{t\},64})=$ false. The threshold statement is the arithmetic
+inequality $N>625/8\iff N\ge79$ for positive integers; for $N\le78$ the base is
+$\le0$ and the lower endpoint is $0$.
+\end{proof}
+
+Table~\ref{tab:tail} records the exact endpoints for several resolutions. The
+exact rational expressions are evaluated in the verification section; the
+decimal logarithms are shown only to indicate scale and carry no certified
+content. The qualitative picture is instructive: the upper endpoint decreases
+to $e^{-p_t}$ and the lower endpoint increases to $e^{-q_t}$, and convergence is
+slow. At $N=79$, the first resolution that separates the lower endpoint from
+zero, the upper endpoint $(79/151)^{79}$ is still about $1.10\times10^{9}$ times
+its limit $e^{-72}$, and the lower endpoint is positive but of size
+$10^{-154}$. The gap between the two curves in Figure~\ref{fig:hero}(a) is at
+least the loss $e^{-q_t}-A(q_t)^N$ of the lower endpoint, since $e^{-q_t}$
+itself lies between the two endpoints. Positivity and convergence, not
+sharpness at these resolutions, are what Proposition~\ref{prop:tailpositive} and
+the dyadic theorem need.
+
+\begin{table}[t]
+\centering
+\small
+\caption{The tail term $t=(1,0,1)$ on the cell $[12,25/2]$, where $p_t=72$ and
+$q_t=625/8$. At $N=64$ the lower endpoint is exactly $0$, so the separation test
+fails; at $N=79$, the least positive integer exceeding $q_t$, it is $(7/632)^{79}>0$ and
+the test passes. The entries in the middle columns are exact rationals; the
+values in the fourth column are decimal logarithms of the lower endpoint,
+included for scale only and outside the formal statement.}
+\label{tab:tail}
+\begin{tabular}{@{}r l l r c@{}}
+\toprule
+$N$ & lower endpoint of $\kappa_t(l,r;N)$ & upper endpoint of $\kappa_t(l,r;N)$
+    & $\log_{10}$ lower & $\away$ \\
+\midrule
+$64$  & $0$ & $(8/17)^{64}$ & $-\infty$ & false \\
+$78$  & $0$ & $(13/25)^{78}$ & $-\infty$ & false \\
+$79$  & $(7/632)^{79}$ & $(79/151)^{79}$ & $-154.49$ & true \\
+$80$  & $(3/128)^{80}$ & $(10/19)^{80}$ & $-130.41$ & true \\
+$100$ & $(7/32)^{100}$ & $(25/43)^{100}$ & $-66.01$ & true \\
+$128$ & $(399/1024)^{128}$ & $(16/25)^{128}$ & $-52.39$ & true \\
+$256$ & $(1423/2048)^{256}$ & $(32/41)^{256}$ & $-40.48$ & true \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Coefficient and variance robustness, and materiality}
+
+The checker of Section~\ref{sec:defs} takes the coefficients to be exact
+rationals. The next theorem says that a coefficient known only to lie in a
+rational interval can still be enclosed by multiplying the kernel box by that
+interval; it is the formal licence for interval-valued data in a future checker.
+
+\begin{theorem}[Robust single term]\label{thm:robust}
+Let $t=(a,\mu,v)$ be a term, let $a_{\rm lo}\le a\le a_{\rm hi}$ be rationals,
+let $N\ge1$, $l\le r$ rationals, $x\in\Icc{l,r}$, and $v>0$. Then
+\[
+  a\exp\!\left(-\frac{(x-\mu)^2}{2v}\right)\in
+  \Icc{a_{\rm lo},a_{\rm hi}}\otimes\kappa_t(l,r;N),
+\]
+i.e.\ the product interval encloses the term for every coefficient in the
+declared range.
+\end{theorem}
+
+\begin{proof}
+The cast $a$ lies in $\Icc{a_{\rm lo},a_{\rm hi}}$ by hypothesis. Since $v>0$,
+Theorem~\ref{thm:enclose} applied to the single-term book $[(1,\mu,v)]$ (valid
+since $v>0$) gives $e^{-(x-\mu)^2/(2v)}\in\kappa_t(l,r;N)$, because the value
+box of $[(1,\mu,v)]$ is $1\otimes\kappa_t(l,r;N)=\kappa_t(l,r;N)$.
+Lemma~\ref{lem:mul} gives the product membership.
+\end{proof}
+
+Variances are not passed through the checker, but the next theorem shows that the
+dependence of a single Gaussian density on its variance is unimodal and that the
+maximum over a variance interval is attained at the projection of the squared
+argument. It is the formal statement that lets an interval of variances be
+replaced by one representative for upper-bound purposes.
+
+\begin{theorem}[Variance maximum]\label{thm:variance}
+Let $s\ge0$, $0<v_{\rm lo}\le v_{\rm hi}$, and put
+$v^\ast=\min(\max(s,v_{\rm lo}),v_{\rm hi})$. Then for every
+$v\in\Icc{v_{\rm lo},v_{\rm hi}}$,
+\[
+  \frac{e^{-s/(2v)}}{\sqrt{2\pi v}}
+  \ \le\
+  \frac{e^{-s/(2v^\ast)}}{\sqrt{2\pi v^\ast}} .
+\]
+\end{theorem}
+
+\begin{proof}
+For $v>0$ let $g(v)=e^{-s/(2v)}/\sqrt{2\pi v}$. Squaring and clearing the
+positive denominator, the claim is about the function
+$H(v)=v\,e^{s/v}$, in terms of which $g(v)^2=1/(2\pi H(v))$: we must show
+$H(v)\ge H(v^\ast)$ for $v\in\Icc{v_{\rm lo},v_{\rm hi}}$, i.e.\ that $H$ is
+minimized on the interval at $v^\ast$. Differentiating,
+\[
+  H'(v)=e^{s/v}\Big(1-\frac{s}{v}\Big),
+\]
+which is negative for $v<s$ and positive for $v>s$. Hence $H$ is strictly
+decreasing on $(0,s]$ and strictly increasing on $[s,\infty)$.
+If $s\le v_{\rm lo}$ then $H$ is increasing on $\Icc{v_{\rm lo},v_{\rm hi}}$
+and $v^\ast=v_{\rm lo}$; if $v_{\rm hi}<s$ then $H$ is decreasing there and
+$v^\ast=v_{\rm hi}$; if $v_{\rm lo}<s\le v_{\rm hi}$ then $v^\ast=s$ and $H$
+has its global minimum at $s$. In all three cases $H(v)\ge H(v^\ast)$ for
+$v\in\Icc{v_{\rm lo},v_{\rm hi}}$, which is the stated inequality.
+(In the formal development the comparison is carried out on squares, avoiding
+any differentiation of $g$; the two elementary monotonicity claims are
+\texttt{variance\_max}'s private lemmas.)
+\end{proof}
+
+Finally, the value box also certifies that the mixture is small on a cell, the
+formal content of an $\varepsilon$-materiality test. Smallness does not exclude
+a zero: a zero satisfies $|\F_\Bk(x)|=0<\varepsilon$, so materiality bounds
+magnitude and cannot be used to prune cells from an exact zero ledger. The
+checker of this paper does not use it.
+
+\begin{proposition}[Materiality]\label{prop:material}
+Let $\Bk$ be valid, $c=(l,r,N,\varphi)$ an adaptive cell with $N\ge1$ and
+$l<r$, and $\varepsilon\in\Q$ with
+\[
+  -\varepsilon < \big(V_{\Bk,N}(l,r)\big)^-
+  \qquad\text{and}\qquad
+  \big(V_{\Bk,N}(l,r)\big)^+ < \varepsilon .
+\]
+Then $|\F_\Bk(x)|<\varepsilon$ for every $x\in\Icc{l,r}$.
+\end{proposition}
+
+\begin{proof}
+For $x\in\Icc{l,r}$ Theorem~\ref{thm:enclose} gives
+$V^-_{\Bk,N}(l,r)\le\F_\Bk(x)\le V^+_{\Bk,N}(l,r)$; the two strict rational
+bounds cast to $\R$ give $-\varepsilon<\F_\Bk(x)<\varepsilon$.
+\end{proof}
+\section{Soundness, the partial ledger, and smooth estimates}\label{sec:soundness}
+
+\subsection{What a chain gives}
+
+\begin{lemma}[Tiling]\label{lem:tiling}
+Let $\Cs$ be a finite list of adaptive cells and $x_0,R$ rationals with
+$\vchain_R(x_0,\Cs)$ true. Then:
+\begin{enumerate}[label=(\alph*),itemsep=1pt,topsep=2pt]
+\item $x_0\le c.l<c.r\le R$ for every $c\in\Cs$;
+\item for $c$ occurring before $c'$ in $\Cs$, $c.r\le c'.l$;
+\item if $x_0<R$ then $\Cs$ is nonempty and every $y\in\Icc{x_0,R}$ lies in
+      $\Closed(c)$ for some $c\in\Cs$;
+\item if $\Cs$ is nonempty, its last cell $d$ satisfies $d.r=R$; if $\Cs$ is
+      empty then $x_0=R$.
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+Induction on $\Cs$. For the empty list, $\vchain_R(x_0,[\,])$ is $x_0=R$, which
+is (d); (a)--(c) are vacuous (note (c) has the hypothesis $x_0<R$, which fails).
+For $\Cs=c::\Cs'$, the hypothesis unfolds to $x_0=c.l$, $c.l<c.r$ and
+$\vchain_R(c.r,\Cs')$; apply the induction hypothesis to the tail with start
+value $c.r$.
+
+(a) For $c$ itself, $x_0=c.l$ is an equality, $c.l<c.r$ is given, and $c.r\le R$
+holds because either $\Cs'$ is empty, in which case $\vchain_R(c.r,[\,])$ reads
+$c.r=R$, or $\Cs'=e::\Cs''$ and part (a) in the tail gives
+$c.r\le e.l\le e.r\le R$. For $d\in\Cs'$, part (a) in the tail gives
+$c.r\le d.l<d.r\le R$, and hence $x_0=c.l<c.r\le d.l<d.r$.
+
+(b) If both cells lie in $\Cs'$ this is the induction hypothesis. If one of them
+is the head $c$, so that $c$ is the earlier cell and the later cell is
+$d\in\Cs'$, part (a) in the tail gives $c.r\le d.l$.
+
+(c) Let $x_0<R$ and $y\in\Icc{x_0,R}$. If $y\le c.r$ then $y\in\Closed(c)$; note
+$y\ge x_0=c.l$. Otherwise $c.r<y\le R$, and part (a) in the tail gives
+$c.r<R$; the induction hypothesis in the tail, applied to $y$ at start value
+$c.r$, produces $d\in\Cs'$ with $y\in\Closed(d)$.
+
+(d) If $\Cs'$ is empty then $c.r=R$ as in (a); otherwise the last cell of $\Cs'$
+is the last cell of $\Cs$ and the induction hypothesis applies.
+\end{proof}
+
+In particular, under $\vchain_R(L,\Cs)$ with $L<R$ every cell is contained in the
+band and the cells tile it in order: the chain condition is a single scan whose
+consequences are precisely the geometric hypotheses of $\Complete$.
+
+\subsection{Per-cell correctness and soundness}
+
+\begin{lemma}[Verdict facts]\label{lem:verdictfacts}
+If $\away(U)$ and $y\in U$, then $y\ne0$. If $\opp(U,W)$, $y\in U$ and $z\in W$,
+then $yz<0$.
+\end{lemma}
+
+\begin{proof}
+$\away(U)$ says $0<u^-$ or $u^+<0$; in the first case $0<u^-\le y$ and in the
+second $y\le u^+<0$. If $u^+<0<w^-$ then $y\le u^+<0<w^-\le z$, and the other
+alternative is symmetric.
+\end{proof}
+
+\begin{lemma}[A passing cell is correct]\label{lem:vtestcorrect}
+Let $\Bk$ be valid, and let $c=(l,r,N,\varphi)$ be an adaptive cell with $N>0$,
+$l<r$ and $\vtest(\Bk,c)$ true. Then $\Correct(\F_\Bk,(l,r,\varphi))$ holds.
+\end{lemma}
+
+\begin{proof}
+Write $f=\F_\Bk$. It is continuous, indeed $C^\infty$
+(Lemma~\ref{lem:smooth} below).
+
+\emph{Case $\varphi=0$.} Here $\away(V_{\Bk,N}(l,r))$ holds. For
+$y\in\Closed(c)$ Theorem~\ref{thm:enclose} gives $f(y)\in V_{\Bk,N}(l,r)$; hence
+$f(y)\ne0$ by Lemma~\ref{lem:verdictfacts}. This is the second branch of
+$\Correct$.
+
+\emph{Case $\varphi=1$.} Here
+$\opp(V_{\Bk,N}(l,l),V_{\Bk,N}(r,r))$ and $\away(D_{\Bk,N}(l,r))$ hold. Since
+$l\in\Icc{l,l}$ and $r\in\Icc{r,r}$, Theorem~\ref{thm:enclose} gives
+$f(l)\in V_{\Bk,N}(l,l)$ and $f(r)\in V_{\Bk,N}(r,r)$, so $f(l)f(r)<0$. For
+every $y\in\Closed(c)$ Theorem~\ref{thm:enclose} gives
+$f'(y)\in D_{\Bk,N}(l,r)$, so $f'(y)\ne0$.
+
+The intermediate value theorem on the compact interval $\Icc{l,r}$ with
+$f(l)f(r)<0$ produces $z\in(l,r)$ with $f(z)=0$. Since $z$ is interior,
+$|z-\midpt(c)|<\rad(c)$, which implies the weak inequality required by
+$\Correct$. For uniqueness, let $y\in\Closed(c)$ with $f(y)=0$ and suppose
+$y\ne z$; ordering the two zeros and applying Rolle's theorem on the interval
+between them gives $w\in\Closed(c)$ with $f'(w)=0$, contradicting the
+nonvanishing of $f'$ on the cell. Hence the only zero of $f$ in $\Closed(c)$ is
+$z$, and all clauses of the first branch hold.
+\end{proof}
+
+The next lemma records the fact that the cell's own endpoints force the band's
+endpoint values to be nonzero.
+
+\begin{theorem}[Soundness of the adaptive checker]\label{thm:vrunsound}
+Let $\Bk$ be a book, $L,R$ rationals and $\Cs,\mathit{out}$ finite lists of
+adaptive cells with $\vrun(\Bk,L,R,\Cs)=\mathrm{some}(\mathit{out})$. Then
+$v_t>0$ for all $t$, $\ 0<c.N$ for all $c\in\Cs$, and
+$\Complete(\F_\Bk,L,R,\Cs^\square,\mathit{out}^\square)$ holds, where the
+square denotes dropping the exponent $N$ from each cell.
+\end{theorem}
+
+\begin{proof}
+Unfolding Definition~\ref{def:vcell}, $\vrun(\Bk,L,R,\Cs)=\mathrm{some}(\mathit{out})$
+forces $\vcheck(\Bk,L,R,\Cs)$ to be true and
+$\mathit{out}=\vhits(\Cs)$. Write $f=\F_\Bk$. From $\vcheck$ we get that
+$\Bk$ is valid, $L<R$, $\vchain_R(L,\Cs)$ holds, and every cell passes
+$\vtest$. In particular $0<c.N$ for all $c\in\Cs$.
+
+For the mapping to ordinary cells, note that filtering by the flag commutes with
+mapping: $\vhits(\Cs)^\square=\hits(\Cs^\square)$ and
+$\Cs^\square$ is a list of ordinary cells.
+
+\emph{(i)} $L<R$ and $\mathit{out}^\square=\hits(\Cs^\square)$ hold.
+
+\emph{(ii)} Let $c\in\Cs^\square$, coming from a cell $d\in\Cs$. By
+Lemma~\ref{lem:tiling}(a), $L\le d.l<d.r\le R$; by
+Lemma~\ref{lem:vtestcorrect}, $\Correct(f,d^\square)$; and
+$\Closed(d^\square)\subseteq\Icc{L,R}$ follows from the two endpoint
+inequalities.
+
+\emph{(iii)} Coverage is Lemma~\ref{lem:tiling}(c) with $x_0=L$: every
+$y\in\Icc{L,R}$ lies in some closed cell.
+
+\emph{(iv)} Pairwise ordering is Lemma~\ref{lem:tiling}(b).
+
+\emph{(v)} Let $y\in\Icc{L,R}$ be a zero of $f$. By coverage there is
+$c\in\Cs$ with $y\in\Closed(c)$ and $c$ is correct. If $c$ is unflagged,
+$f$ does not vanish on $\Closed(c)$, contradiction; so $c$ is flagged and then
+$f(l)f(r)<0$ forbids $f$ from vanishing at either endpoint. Apply this at
+$y=L$ and at $y=R$: $f(L)\ne0$ and $f(R)\ne0$.
+\end{proof}
+
+\begin{theorem}[Partial ledger]\label{thm:partialledger}
+Let $\Bk$ be a book, $L,R$ rationals, $\Cs,\mathit{out},\mathit{sub}$ finite
+lists of adaptive cells with $\vrun(\Bk,L,R,\Cs)=\mathrm{some}(\mathit{out})$ and
+$\mathit{sub}\subseteq\Cs$ (elementwise). Then for every real $x$ such that
+$x\in\Closed(c)$ for some $c\in\mathit{sub}$,
+\[
+  \F_\Bk(x)=0
+  \iff
+  \exists c\in\mathit{sub}:\
+    c.\mathrm{flip}=1,\quad x\in\Closed(c),\quad
+    \forall y\in\Closed(c),\ \F_\Bk(y)=0\Rightarrow y=x .
+\]
+\end{theorem}
+
+\begin{proof}
+By Theorem~\ref{thm:vrunsound} the list $\Cs^\square$ satisfies $\Complete$;
+write $f=\F_\Bk$ and let $x$ be covered by some $c_0\in\mathit{sub}$.
+
+($\Rightarrow$) Suppose $f(x)=0$. Let $c_0\in\mathit{sub}$ cover $x$. Its image
+is a cell of $\Cs^\square$ and is correct. If $c_0$ were unflagged, correctness
+would give $f(y)\ne0$ on $\Closed(c_0)$, contradicting $f(x)=0$. Hence
+$c_0.\mathrm{flip}=1$. Correctness of a flagged cell provides its unique zero
+$z\in\Closed(c_0)$: $f(z)=0$, $f'(z)\ne0$, and every zero of $f$ in
+$\Closed(c_0)$ equals $z$. Since $x$ is such a zero, $x=z$; and if
+$y\in\Closed(c_0)$ has $f(y)=0$, then $y=z=x$. This proves the right-hand side
+with $c=c_0$.
+
+($\Leftarrow$) Conversely, let $c\in\mathit{sub}$ be flagged, let
+$x\in\Closed(c)$, and suppose every zero $y\in\Closed(c)$ of $f$ satisfies
+$y=x$. Correctness of the flagged cell supplies a zero $z\in\Closed(c)$, and
+the hypothesis applied to $y=z$ gives $z=x$; hence $f(x)=f(z)=0$.
+\end{proof}
+
+The converse direction uses existence of the zero supplied by $\Correct$, not
+merely a vacuous uniqueness implication: this is why the formal statement keeps
+the existential clause inside the flagged branch.
+
+\subsection{The gamma bridge}
+
+The following definitions are the formal ones; no model assumption enters the
+statements, which are algebraic identities between the defined quantities.
+
+\begin{definition}[Contract data]\label{def:contract}
+A \emph{contract} is a tuple $c=(K,T,\sigma,r,q,\mathrm{oi},\mathrm{sign})$ of
+real numbers with $T>0$ and $\sigma>0$. For $x\in\R$ put
+\[
+  \mathrm{stdPdf}(u)=\frac{1}{\sqrt{2\pi}}e^{-u^2/2},\qquad
+  d_1(x)=\frac{x-\log K+(r-q+\sigma^2/2)T}{\sigma\sqrt T},
+\]
+\[
+  \gamma_c(x)=\frac{e^{-qT}\,\mathrm{stdPdf}(d_1(x))}{e^x\,\sigma\sqrt T},\qquad
+  \mathrm{gex}_c(x)=(e^x)^2\,\gamma_c(x)\,\mathrm{oi}\,\mathrm{sign},
+\]
+and, with $\mu=\log K-(r-q+\sigma^2/2)T$,
+\[
+  \mathrm{term}_c(x)=\mathrm{oi}\,\mathrm{sign}\,
+  \frac{e^{-qT}}{\sigma\sqrt T\sqrt{2\pi}}\,
+  \exp\!\left(-\frac{(x-\mu)^2}{2\sigma^2T}\right).
+\]
+\end{definition}
+
+\begin{proposition}[Gamma bridge]\label{prop:gexbridge}
+For every contract $c$ with $K>0$ and every $x\in\R$,
+$\mathrm{gex}_c(x)=e^x\,\mathrm{term}_c(x)$.
+\end{proposition}
+
+\begin{proof}
+Since $T>0$, $(\sqrt T)^2=T$. Substituting $d_1(x)=(x-\mu)/(\sigma\sqrt T)$,
+\[
+  d_1(x)^2=\frac{(x-\mu)^2}{\sigma^2T},\qquad
+  \mathrm{stdPdf}(d_1(x))=\frac{1}{\sqrt{2\pi}}
+  \exp\!\left(-\frac{(x-\mu)^2}{2\sigma^2T}\right).
+\]
+Then
+\[
+  \mathrm{gex}_c(x)=\frac{e^{2x}}{e^x}\cdot
+  \frac{e^{-qT}}{\sigma\sqrt T}\cdot \mathrm{stdPdf}(d_1(x))\cdot\mathrm{oi}\,\mathrm{sign}
+  =e^x\cdot \mathrm{oi}\,\mathrm{sign}\,
+  \frac{e^{-qT}}{\sigma\sqrt T\sqrt{2\pi}}
+  \exp\!\left(-\frac{(x-\mu)^2}{2\sigma^2T}\right),
+\]
+which is $e^x\,\mathrm{term}_c(x)$.
+\end{proof}
+
+\begin{proposition}[Zeros of the exposure]\label{prop:gexzero}
+For every contract $c$ with $K>0$ and every $x\in\R$,
+$\mathrm{gex}_c(x)=0\iff \mathrm{term}_c(x)=0$.
+\end{proposition}
+
+\begin{proof}
+By Proposition~\ref{prop:gexbridge}, $\mathrm{gex}_c(x)=e^x\mathrm{term}_c(x)$,
+and $e^x\ne0$.
+\end{proof}
+
+\subsection{Smooth estimates}
+
+\begin{lemma}[Smoothness]\label{lem:smooth}
+For every book $\Bk$, the function $\F_\Bk$ is $C^\infty$ on $\R$; in
+particular $\F_\Bk''$ exists, is continuous, and agrees with the totalized
+second derivative \texttt{iteratedDeriv 2 (F B)} used in the formal statements.
+\end{lemma}
+
+\begin{proof}
+Each summand is the composition of the exponential with a quadratic polynomial
+divided by a constant; in Lean's total division a zero variance makes the
+exponent the constant $0$ and the summand the constant $a_t$. Constants, sums
+and compositions of smooth functions are smooth, so a finite list sum is smooth
+(\texttt{Helper\_centered\_contDiff}).
+\end{proof}
+
+\begin{theorem}[At most two zeros under a curvature floor]\label{thm:cluster}
+Let $\Bk$ be a book, $c=(l,r,\varphi)$ a cell with $l<r$, and $\kappa>0$ a
+rational with $|\F_\Bk''(x)|\ge\kappa$ for all $x\in\Closed(c)$. Then:
+\begin{enumerate}[label=(\roman*),itemsep=1pt,topsep=2pt]
+\item every finite set $S$ of zeros of $\F_\Bk$ in $\Closed(c)$ satisfies
+      $|S|\le2$;
+\item if $\F_\Bk(l)\F_\Bk(r)<0$, then there is a unique
+      $z\in\Ioo{l,r}$ with $\F_\Bk(z)=0$, it is simple, and it is the only zero
+      of $\F_\Bk$ in $\Closed(c)$.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+Write $f=\F_\Bk$ and $g=f''$. By Lemma~\ref{lem:smooth}, $g$ is continuous.
+Since $|g|\ge\kappa>0$, if $g$ took both signs on $\Closed(c)$ the intermediate
+value theorem would give a zero of $g$, which is impossible; so $g>0$ on
+$\Closed(c)$ or $g<0$ on $\Closed(c)$. By the mean value theorem, $f'$ is
+strictly increasing in the first case and strictly decreasing in the second.
+
+(i) Suppose $S$ contained three distinct zeros $u<v<w$. Rolle's theorem on
+$\Icc{u,v}$ and on $\Icc{v,w}$ gives $\xi_1\in(u,v)$ and $\xi_2\in(v,w)$ with
+$f'(\xi_1)=f'(\xi_2)=0$; but $\xi_1<\xi_2$ and $f'$ is strictly monotone, a
+contradiction.
+
+(ii) Assume $f(l)f(r)<0$; replacing $f$ by $-f$ if necessary (which leaves
+$|g|$ and monotonicity type up to a sign) we may suppose $f(l)<0<f(r)$. The
+intermediate value theorem gives $z\in(l,r)$ with $f(z)=0$.
+
+For uniqueness, suppose $u<v$ are two zeros in $\Closed(c)$. Since
+$f(l)f(r)<0$, neither endpoint is a zero, so $l<u<v<r$. By the mean value
+theorem there are $\alpha\in(l,u)$ with
+$f'(\alpha)=(f(u)-f(l))/(u-l)>0$ and $\beta\in(v,r)$ with
+$f'(\beta)=(f(r)-f(v))/(r-v)>0$, and by Rolle's theorem there is
+$\gamma\in(u,v)$ with $f'(\gamma)=0$. If $f'$ is increasing then
+$f'(\alpha)<f'(\gamma)=0$; if $f'$ is decreasing then
+$f'(\gamma)>f'(\beta)>0$; either way we contradict the two positivity signs.
+
+For simplicity at the unique root $z$, the mean value theorem on $\Icc{l,z}$
+and on $\Icc{z,r}$ gives $\alpha\in(l,z)$ with
+$f'(\alpha)=(0-f(l))/(z-l)>0$ and $\beta\in(z,r)$ with
+$f'(\beta)=(f(r)-0)/(r-z)>0$. If $f'$ is increasing then
+$f'(z)>f'(\alpha)>0$; if it is decreasing then $f'(z)>f'(\beta)>0$. Hence
+$f'(z)\ne0$, and $z$ is the only zero in $\Closed(c)$ by the uniqueness just
+proved.
+\end{proof}
+
+\begin{theorem}[Centred Taylor bound]\label{thm:centered}
+Let $\Bk$ be a book, $c=(l,r,\varphi)$ a cell with $l<r$, and $M_2\in\R$ with
+$|\F_\Bk''(x)|\le M_2$ for all $x\in\Closed(c)$. Then for every
+$x\in\Closed(c)$,
+\[
+  \left|\F_\Bk(x)-\Big(\F_\Bk(\midpt(c))+\F_\Bk'(\midpt(c))\,(x-\midpt(c))\Big)\right|
+  \le \frac{M_2}{2}\,(x-\midpt(c))^2 .
+\]
+\end{theorem}
+
+\begin{proof}
+Put $m=\midpt(c)\in\Closed(c)$. If $x=m$ both sides vanish. Otherwise let
+$U$ be the closed interval between $m$ and $x$; since $\Closed(c)$ is an
+interval containing $m$ and $x$, $U\subseteq\Closed(c)$. Taylor's formula with
+Lagrange remainder of order one (mathlib's Taylor theorem with
+Lagrange remainder, at order $n=1$) gives
+$\xi\in U$ with
+\[
+  \F_\Bk(x)=\F_\Bk(m)+\F_\Bk'(m)(x-m)+\frac{1}{2}\F_\Bk''(\xi)(x-m)^2 .
+\]
+By hypothesis $|\F_\Bk''(\xi)|\le M_2$; taking absolute values and multiplying by
+$(x-m)^2/2\ge0$ gives the claim.
+\end{proof}
+
+\begin{corollary}[Shrink bound]\label{cor:shrink}
+Under the hypotheses of Theorem~\ref{thm:centered}, for every
+$x\in\Closed(c)$,
+\[
+  \left|\F_\Bk(x)-\Big(\F_\Bk(\midpt(c))+\F_\Bk'(\midpt(c))\,(x-\midpt(c))\Big)\right|
+  \le \frac{M_2}{2}\,\rad(c)^2 .
+\]
+\end{corollary}
+
+\begin{proof}
+For $x\in\Closed(c)$ one has $|x-\midpt(c)|\le\rad(c)$, hence
+$(x-\midpt(c))^2\le\rad(c)^2$. Note that $M_2\ge|\F_\Bk''(\midpt(c))|\ge0$,
+since $\midpt(c)\in\Closed(c)$; multiplying the inequality by $M_2/2\ge0$
+preserves it.
+\end{proof}
+
+The centred bound is the quantitative form of the statement that a cell whose
+diameter is small is governed by its midpoint data: it is the estimate behind
+the refinement heuristic for cells where the derivative box does not immediately
+separate from zero.
+\section{Dyadic certificates at every large resolution}\label{sec:dyadic}
+
+This section proves Theorem~\ref{thm:main}. The strategy is the one described in
+the introduction: choose the bracket depth $K$ so that the cell error per unit
+grid step $W$ is smaller than the margin $K m$ supplied by the derivatives at
+the zeros; then any resolution $N=2^k$ that is large compared with three
+explicit ratios has a bracket around each zero whose endpoint boxes separate in
+sign and whose slope box misses zero, and every unit cell outside the brackets
+is separated from zero either by the linear growth of the mixture near a zero or
+by the positive floor $\beta$ away from all zeros.
+
+\begin{figure}[t]
+\centering
+\input{fig/arch.tex}
+\caption{The dyadic bracket scheme. The band $\Icc{L,R}$ is divided into
+$N=14$ grid steps of length $h=(R-L)/N$ with grid points $dG(t)=L+t(R-L)/N$;
+the two zeros $z_1,z_2$ get bracket cells
+$[dG(dI(z_k)),\,dG(dJ(z_k))]$ with index endpoints $dI(z_k),dJ(z_k)$, a margin
+of at least $K h$ (here $K=2$) on either side, and span at most $2K+2=J$ grid
+steps. Bracket cells are flagged and tested by $\opp$ on the point boxes
+evaluated at the two endpoints $dG(dI(z_k))$ and $dG(dJ(z_k))$, and by $\away$
+on the slope box; the remaining unit cells are unflagged and tested by $\away$
+on the value box. The
+picture is drawn with $N=14$, $K=2$; the constructed resolutions have $N=2^k$
+and every cell, bracket or unit, carries that same $N$.}
+\label{fig:dyadic}
+\end{figure}
+
+\subsection{The error of an adaptive box}
+
+Recall the constants $M_t,D_t,Q_t,\mathrm{errC}_0,\mathrm{errE}_0,\mathrm{errC}_1,\mathrm{errE}_1,W$
+of \eqref{eq:errconst}; the table below collects the symbols of this section.
+
+\begin{table}[t]
+\centering
+\small
+\caption{The quantitative dictionary of Section~\ref{sec:dyadic}. Here $m'$ is
+the derivative margin $m$ when the band contains zeros and $m'=1$ otherwise.}
+\label{tab:dict}
+\begin{tabular}{@{}l p{7.3cm} l@{}}
+\toprule
+Symbol & Definition & Role \\
+\midrule
+$h$ & $(R-L)/N$ & grid spacing \\
+$dG(t)$ & $L+t(R-L)/N$, $0\le t\le N$ & grid point \\
+$u$ & $(z-L)/h$ & grid coordinate of $z$ \\
+$dI(z),dJ(z)$ & $\lfloor u\rfloor-K$, $\lceil u\rceil+K$ & bracket endpoints \\
+$K$ & $\lfloor W/m'\rfloor+1$ & bracket depth \\
+$J$ & $2K+2$ & maximal cell span in grid steps \\
+$M_t,D_t,Q_t$ & $\max(|L-\mu_t|,|R-\mu_t|)$, $M_t/v_t$, $M_t^2/(2v_t)$ & band constants of term $t$ \\
+$\mathrm{errC}_0$, $\mathrm{errE}_0$ & $\sum_t |a_t|\,2D_t$, $\sum_t|a_t|\,Q_t^2$ & value error constants \\
+$\mathrm{errC}_1$, $\mathrm{errE}_1$ & $\sum_t|a_t|(2D_t^2+1/v_t)$, $\sum_t|a_t|D_tQ_t^2$ & slope error constants \\
+$W$ & $\mathrm{errC}_0+\mathrm{errE}_0/(R-L)$ & error per grid step \\
+$T_1,T_2,T_3$ & $(K+1)(R-L)/\varepsilon$,
+  $(\mathrm{errC}_1(2K+2)(R-L)+\mathrm{errE}_1)/m'$,
+  $W(R-L)/\beta$ & thresholds: $N$ exceeds all three \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{lemma}[Error of the adaptive box]\label{lem:errors}
+Let $\Bk$ be valid, $L<R$, $N\ge1$, $l\le r$ rational with
+$\Icc{l,r}\subseteq\Icc{L,R}$, and $\xi\in\Icc{l,r}$. Then
+\begin{align}
+  \big|\big(V_{\Bk,N}(l,r)\big)^\pm-\F_\Bk(\xi)\big|
+    &\le \mathrm{errC}_0\,(r-l)+\frac{\mathrm{errE}_0}{N},\label{eq:valerr}\\
+  \big|\big(D_{\Bk,N}(l,r)\big)^\pm-\F_\Bk'(\xi)\big|
+    &\le \mathrm{errC}_1\,(r-l)+\frac{\mathrm{errE}_1}{N}.\label{eq:slopeerr}
+\end{align}
+If $l=r$, the right side of \eqref{eq:valerr} may be replaced by
+$\mathrm{errE}_0/N$. If $r-l=h=(R-L)/N$, then
+$\mathrm{errC}_0h+\mathrm{errE}_0/N=Wh$ and
+$\mathrm{errE}_0/N\le Wh$.
+\end{lemma}
+
+\begin{proof}
+\emph{One term.} Let $t=(a,\mu,v)$ with $v>0$, put $y=\xi-\mu$, $A=l-\mu$,
+$B=r-\mu$, $M=M_t$, $D=M/v$, $Q=M^2/(2v)$, and recall $p=p_t(l,r)$,
+$q=q_t(l,r)$. By Lemma~\ref{lem:exponent}, $0\le p\le E:=y^2/(2v)\le q$.
+
+We claim
+\begin{equation}\label{eq:qpbounds}
+  q\le Q,\qquad q-E\le D(r-l),\qquad E-p\le 2D(r-l).
+\end{equation}
+The first is $s_t^+=\max(A^2,B^2)\le M^2$. For the others note that
+$s_t^+=\max(A^2,B^2)$ and $s_t^-=\min(A^2,AB,B^2)$. For $A\le y\le B$ and
+$|A|,|B|\le M$, the elementary bounds
+\[
+  \max(A^2,B^2)-y^2\le 2M(B-A),
+  \qquad
+  y^2-s_t^-\le 2M(B-A)
+\]
+hold: for the first, $A^2-y^2\le|A-y|\,|A+y|\le 2M(y-A)$ and similarly
+$B^2-y^2\le 2M(B-y)$, and the maximum of the two right sides is at most
+$2M(B-A)$; for the second, if $AB\ge0$ then $s_t^-=\min(A^2,B^2)$ and
+$y^2-s_t^-=\max(y^2-A^2,y^2-B^2)\le 2M(B-A)$, while if $AB<0$ then $s_t^-=AB$.
+Put $U=\max\{|A|,|B|\}$; then $U\le M$, $U\le B-A$ because $B-A=|A|+|B|$ in
+this case, and $|y|\le U$. Hence
+$y^2-s_t^-=y^2-AB=y^2+|AB|\le 2U^2\le 2M(B-A)$.
+Dividing by $2v>0$ gives
+$q-E\le M(B-A)/v=D(r-l)$ and, since $\max(0,s_t^-)\ge s_t^-$,
+$E-p=(y^2-\max(0,s_t^-))/(2v)\le (y^2-s_t^-)/(2v)\le M(B-A)/v=D(r-l)$. This
+proves \eqref{eq:qpbounds}.
+
+By Lemma~\ref{lem:sandwich}, the two endpoints of $\kappa_t(l,r;N)$ bracket $e^{-E}$:
+the upper gap $\frac{1}{(1+p/N)^N}-e^{-E}$ is at most $p^2/N+(E-p)$, and the
+lower gap $e^{-E}-(\max(0,1-q/N))^N$ is at most $q^2/N+(q-E)$. Using
+\eqref{eq:qpbounds} and $p\le q\le Q$,
+\[
+  \begin{gathered}
+  \text{upper gap}\le\frac{p^2}{N}+(E-p)\le\frac{Q^2}{N}+2D(r-l),\\
+  \text{lower gap}\le\frac{q^2}{N}+(q-E)\le\frac{Q^2}{N}+D(r-l)\le\frac{Q^2}{N}+2D(r-l),
+  \end{gathered}
+\]
+so each gap is at most $Q^2/N+2D(r-l)$. Multiplying by $|a|$,
+summing over the book and using the definitions \eqref{eq:errconst} of
+$\mathrm{errC}_0$, $\mathrm{errE}_0$ gives \eqref{eq:valerr}; if $l=r$ then
+$r-l=0$ and the bound improves to $\mathrm{errE}_0/N$.
+
+For the slope box, a general fact about products of intervals is convenient. If
+$e\in\kappa$ and $X\in\kappa$ with $|X-e|\le\eta$, if $w\in W$ and $Y\in W$
+with $|w|\le D$ and $|Y-w|\le\delta$, then
+\[
+  |aX Y-ae w|\le|a|\big(|X-e|\,|Y|+e\,|Y-w|\big)\le |a|\big(D\eta+\delta\big)
+\]
+since $e\le1$ and $|Y|\le D$: indeed $W=[(\mu-r)/v,(\mu-l)/v]$ and
+$l,r\in\Icc{L,R}$ give $|(\mu-r)/v|\le M/v=D$ and $|(\mu-l)/v|\le D$. Here
+$\eta\le 2D(r-l)+Q^2/N$ from the gaps just proved,
+$\delta=(r-l)/v$ is the length of $[(\mu-r)/v,(\mu-l)/v]$, and $D=M/v$; hence
+the $t$-th summand of $D_{\Bk,N}(l,r)$ differs from the term derivative
+$a e^{-E}(\mu-\xi)/v$ by at most
+\[
+  |a|\left(D\left(2D(r-l)+\frac{Q^2}{N}\right)+\frac{r-l}{v}\right)
+  =|a|\left(2D^2+\frac1v\right)(r-l)+|a|\,D\,\frac{Q^2}{N}.
+\]
+Summing over the book gives \eqref{eq:slopeerr}, using the definitions of
+$\mathrm{errC}_1$ and $\mathrm{errE}_1$. The last two assertions follow from
+$h=(R-L)/N$ and $W=\mathrm{errC}_0+\mathrm{errE}_0/(R-L)$.
+\end{proof}
+
+\subsection{The dyadic grid and the bracket geometry}
+
+Fix a rational band $\Icc{L,R}$ with $L<R$, an integer $N\ge1$ and put
+$h=(R-L)/N\in\Q$. For $t\in\{0,\dots,N\}$ let
+\[
+  dG(t)=L+\frac{t\,(R-L)}{N}=L+t h\in\Q ,
+\]
+so $dG(0)=L$, $dG(N)=R$ and $dG$ is strictly increasing in $t$. For real $z$ put
+$u=(z-L)/h$ and, for an integer $K\ge1$,
+\[
+  dI(z)=\lfloor u\rfloor-K,\qquad dJ(z)=\lceil u\rceil+K,
+\]
+both taken as natural numbers in the situations where they are nonnegative.
+A \emph{unit cell} is $(dG(t),dG(t+1),N,0)$ for $0\le t<N$; a \emph{bracket
+cell} is $(dG(i),dG(j),N,1)$ for $0\le i<j\le N$.
+
+\begin{lemma}[Bracket geometry]\label{lem:bracketgeom}
+Let $L<R$, $N\ge1$, $K\ge1$, $\varepsilon>0$ with $(K+1)h<\varepsilon$, and let
+$z\in\R$ satisfy $L<z-\varepsilon$ and $z+\varepsilon<R$. Then, with
+$i=dI(z)$ and $j=dJ(z)$,
+\[
+  1\le i<j\le N,\qquad j-i\le 2K+2,
+\]
+and
+\[
+  Kh\le z-dG(i)\le (K+1)h,\qquad
+  Kh\le dG(j)-z\le (K+1)h .
+\]
+\end{lemma}
+
+\begin{proof}
+Write $u=(z-L)/h$. The two hypotheses give
+\[
+  u>\frac{\varepsilon}{h}>K+1,
+  \qquad
+  u<N-\frac{\varepsilon}{h}<N-(K+1).
+\]
+Hence $\lfloor u\rfloor\ge K+1$ (an integer strictly exceeding $K$), so
+$i=\lfloor u\rfloor-K\ge1$, and
+$\lceil u\rceil<u+1<N-K$, so $j=\lceil u\rceil+K<N\le N$. Also
+$j-i=\lceil u\rceil-\lfloor u\rfloor+2K\le 1+2K$ and $j>i$ because
+$\lceil u\rceil\ge\lfloor u\rfloor$ and $K\ge1$.
+
+For the distance to the left endpoint, $i=\lfloor u\rfloor-K$ gives
+$i\le u-K$ and $i>u-K-1$; multiplying by $h$ and using
+$z-L=uh$ gives $z-(K+1)h<dG(i)\le z-Kh$. The right endpoint is symmetric:
+$j=\lceil u\rceil+K$ gives $u+K\le j<u+K+1$, hence
+$z+Kh\le dG(j)<z+(K+1)h$.
+\end{proof}
+
+\begin{lemma}[Brackets are ordered]\label{lem:bracketorder}
+Let $L<R$, $N\ge1$, $K\ge1$, $\varepsilon>0$ with $(K+1)h<\varepsilon$, and let
+$z<z'$ be reals in $(L+\varepsilon,R-\varepsilon)$ with $2\varepsilon<z'-z$.
+Then $dJ(z)\le dI(z')$.
+\end{lemma}
+
+\begin{proof}
+Suppose not: $dI(z')<dJ(z)$. Since $dG$ is strictly increasing,
+$dG(dI(z'))<dG(dJ(z))$. By Lemma~\ref{lem:bracketgeom},
+\[
+  z'-(K+1)h<dG(dI(z'))<dG(dJ(z))<z+(K+1)h,
+\]
+so $z'-z<2(K+1)h<2\varepsilon$, contradicting $2\varepsilon<z'-z$.
+\end{proof}
+
+\subsection{The two cell tests}
+
+We now isolate the two local arguments that make the assembled partition pass.
+The first concerns a cell that surrounds one zero.
+
+\begin{lemma}[A bracket cell passes]\label{lem:bracketvtest}
+Let $\Bk$ be valid, $L<R$, $N\ge1$, $K\ge1$, $z\in\R$, $\varepsilon>0$, $m>0$,
+and $W=\mathrm{errW}(\Bk,L,R)\ge0$. Assume
+\begin{enumerate}[label=(\alph*),itemsep=1pt,topsep=2pt]
+\item $(K+1)h<\varepsilon$, $L<z-\varepsilon$ and $z+\varepsilon<R$;
+\item for all $y$ with $|y-z|\le\varepsilon$, $\ m\le|\F_\Bk'(y)|$ and
+      $\F_\Bk'(y)\,\F_\Bk'(z)>0$;
+\item for all $x$ with $|x-z|\le\varepsilon$, $\ m|x-z|\le|\F_\Bk(x)|$, and
+      $\F_\Bk(x)\F_\Bk'(z)<0$ for $x<z$, $\F_\Bk(x)\F_\Bk'(z)>0$ for $z<x$;
+\item $W<Km$;
+\item $\mathrm{errC}_1\,(2K+2)h+\mathrm{errE}_1/N<m$.
+\end{enumerate}
+Then, with $i=dI(z)$ and $j=dJ(z)$,
+$\vtest\big(\Bk,(dG(i),dG(j),N,1)\big)=\mathrm{true}$.
+\end{lemma}
+
+\begin{proof}
+Put $X_i=dG(i)$ and $X_j=dG(j)$. By Lemma~\ref{lem:bracketgeom},
+$X_i<z<X_j$, both grid points lie within $(K+1)h<\varepsilon$ of $z$, and
+$|X_i-z|,|X_j-z|\ge Kh$. Also $X_j-X_i\le (2K+2)h$.
+
+\emph{Value boxes at the endpoints.} Applying \eqref{eq:valerr} to the point
+cells $(X_i,X_i)$ and $(X_j,X_j)$ and using the point form,
+\[
+  \big|\big(V_{\Bk,N}(X,X)\big)^\pm-\F_\Bk(X)\big|\le \frac{\mathrm{errE}_0}{N}
+  =Wh-\mathrm{errC}_0h\le Wh
+\]
+for $X\in\{X_i,X_j\}$, since $\mathrm{errC}_0\ge0$ and
+$W=\mathrm{errC}_0+\mathrm{errE}_0/(R-L)$. On the other hand (c) gives
+\[
+  |\F_\Bk(X_i)|\ge m|X_i-z|\ge mKh>Wh,
+  \qquad
+  |\F_\Bk(X_j)|\ge mKh>Wh,
+\]
+using (d). Therefore both endpoints of each point box have the sign of the
+corresponding value $\F_\Bk(X_i)$, respectively $\F_\Bk(X_j)$: the box at $X$
+lies in $\Icc{\F_\Bk(X)-Wh,\F_\Bk(X)+Wh}$, which does not contain $0$.
+By (c), $\F_\Bk(X_i)$ and $\F_\Bk(X_j)$ have opposite signs, because $X_i<z$
+and $X_j>z$ and $\F_\Bk'(z)\ne0$ (the latter follows from (b) at $y=z$).
+Hence the two point boxes are disjoint in sign: $\opp$ holds.
+
+\emph{The slope box.} By \eqref{eq:slopeerr} on the bracket cell
+$\Icc{X_i,X_j}$, every point of $D_{\Bk,N}(X_i,X_j)$ lies within
+\[
+  \mathrm{errC}_1\,(X_j-X_i)+\frac{\mathrm{errE}_1}{N}
+  \le \mathrm{errC}_1\,(2K+2)h+\frac{\mathrm{errE}_1}{N}<m
+\]
+of $\F_\Bk'(X_i)$. By (b) at $X_i$ (which lies within $\varepsilon$ of $z$),
+$|\F_\Bk'(X_i)|\ge m$, and by (b) also $\F_\Bk'(X_i)\ne0$. Hence the slope box
+misses $0$: $\away$ holds. Together with $0<N$ this is
+$\vtest=(\text{true})$.
+\end{proof}
+
+The second argument concerns a unit cell outside every bracket.
+
+\begin{lemma}[A gap cell passes]\label{lem:gapvtest}
+Let $\Bk$ be valid, $L<R$, $N\ge1$, $K\ge1$, $\varepsilon>0$, $m>0$,
+$\beta>0$, $W=\mathrm{errW}(\Bk,L,R)$, and let $Z$ be a finite set of reals
+contained in $\Icc{L,R}$ with $\F_\Bk$ vanishing on $Z$ and satisfying
+\begin{enumerate}[label=(\alph*),itemsep=1pt,topsep=2pt]
+\item $(K+1)h<\varepsilon$, $\ Wh<\beta$, $\ W<Km$;
+\item for every $z\in Z$, $L<z-\varepsilon$ and $z+\varepsilon<R$;
+\item for every $z\in Z$ and every $x$ with $|x-z|\le\varepsilon$,
+      $\ m|x-z|\le|\F_\Bk(x)|$, $\F_\Bk(x)\F_\Bk'(z)<0$ for $x<z$, and
+      $\F_\Bk(x)\F_\Bk'(z)>0$ for $z<x$;
+\item for every $x\in\Icc{L,R}$ with $|x-z|\ge\varepsilon$ for all $z\in Z$,
+      $\beta\le|\F_\Bk(x)|$.
+\end{enumerate}
+If $t<N$ satisfies: there is no $z\in Z$ with $dI(z)\le t<dJ(z)$, then
+\[
+  \vtest\big(\Bk,(dG(t),dG(t+1),N,0)\big)=\mathrm{true}.
+\]
+\end{lemma}
+
+\begin{proof}
+Put $x=dG(t)\in\Icc{L,R}$. By \eqref{eq:valerr} on the unit cell of width $h$,
+every endpoint of $V_{\Bk,N}(dG(t),dG(t+1))$ lies within
+$\mathrm{errC}_0 h+\mathrm{errE}_0/N=Wh$ of $\F_\Bk(x)$. It suffices to show
+$|\F_\Bk(x)|>Wh$, since then the whole box is separated from $0$.
+
+If $|x-z|\ge\varepsilon$ for every $z\in Z$, then $|\F_\Bk(x)|\ge\beta>Wh$
+by (d) and (a). Otherwise there is $z\in Z$ with $|x-z|<\varepsilon$. We use
+the assumption that $t$ is in no bracket interval. Since $t\ge0$ and
+$dI(z)\ge1$ by Lemma~\ref{lem:bracketgeom}, either $t<dI(z)$ or
+$t\ge dJ(z)$. In the first case Lemma~\ref{lem:bracketgeom} gives
+$dG(t)<dG(dI(z))\le z-Kh$, so $|x-z|>Kh$. In the second case similarly
+$x\ge dG(dJ(z))\ge z+Kh$, so $|x-z|\ge Kh$. In both cases (c) yields
+$|\F_\Bk(x)|\ge m|x-z|\ge mKh>Wh$ by (a). Hence the box misses $0$ and
+$\away$ holds (recall $N>0$). Note that $Z$ is allowed to be empty, in which
+case only the first alternative occurs.
+\end{proof}
+
+\subsection{Assembling the partition}
+
+For natural numbers $a\le b$ let $\mathrm{Unit}(a,b)$ be the list of unit cells
+$(dG(t),dG(t+1),N,0)$ for $t=a,a+1,\dots,b-1$. For a list of pairs
+$\mathrm{brs}=(i_1,j_1),\dots,(i_r,j_r)$ with
+$0<i_1<j_1\le i_2<j_2\le\cdots\le N$ (allow equalities for adjacent brackets),
+define
+\[
+  \mathrm{dCells}(0;\mathrm{brs})=
+  \mathrm{Unit}(0,i_1)\frown \big[(dG(i_1),dG(j_1),N,1)\big]\frown
+  \mathrm{Unit}(j_1,i_2)\frown\cdots\frown
+  \mathrm{Unit}(j_r,N),
+\]
+where cells of the list are read in order and consecutive brackets may have no
+unit cells between them. This is the list of Section~\ref{sec:defs} specialised
+to a dyadic grid; the formal name is \texttt{dCells}.
+
+\begin{lemma}[Assembly]\label{lem:assemble}
+Let $\Bk$ be valid, $L<R$, $N\ge1$, $K\ge1$, and let
+$\mathrm{brs}=((i_1,j_1),\dots,(i_r,j_r))$ be a list of pairs with
+$i_k<j_k\le N$, $j_k\le i_k+2K+2$ and $j_k\le i_{k+1}$ for all $k$. Suppose
+that every bracket cell $(dG(i_k),dG(j_k),N,1)$ passes $\vtest$, and that every
+unit cell $(dG(t),dG(t+1),N,0)$ with $t$ outside all intervals
+$\{i_k,\dots,j_k-1\}$ — in particular every unit cell occurring in
+$\mathrm{dCells}(0;\mathrm{brs})$ — passes $\vtest$. Then
+\[
+  \vcheck\big(\Bk,L,R,\mathrm{dCells}(0;\mathrm{brs})\big)=\mathrm{true},
+\]
+and every cell $c$ of the list has $c.N=N$ and admits natural numbers
+$i<j$ with $j\le i+2K+2$, $j\le N$, $c.l=dG(i)$ and $c.r=dG(j)$.
+\end{lemma}
+
+\begin{proof}
+\emph{Chain.} By induction on the bracket list, using that $\mathrm{Unit}(a,b)$
+is a chain from $dG(a)$ to $dG(b)$: each cell of the unit list satisfies
+$dG(t)<dG(t+1)$ because $h>0$, and the last right endpoint is $dG(b)$; the
+bracket cell continues from $dG(i_k)$ to $dG(j_k)$ and $dG(i_k)<dG(j_k)$.
+Since $dG(0)=L$ and $dG(N)=R$, the concatenation is a chain from $L$ to $R$.
+This is the content of \texttt{Helper\_vchain\_cells}.
+
+\emph{All tests pass.} Bracket cells pass by hypothesis. A unit cell occurring
+in $\mathrm{dCells}(0;\mathrm{brs})$ lies in one of the stretches
+$[0,i_1)$, $[j_k,i_{k+1})$ or $[j_r,N)$; because the pairs are ordered
+($j_k\le i_{k+1}$), its index $t$ is not in any bracket interval
+$\{i_k,\dots,j_k-1\}$, so it passes by hypothesis. This is
+\texttt{Helper\_dCells\_all}.
+
+\emph{Cell shape.} A unit cell has span $1\le 2K+2$; a bracket cell has span
+$j_k-i_k\le 2K+2$; all cells carry $N$, and their endpoints are $dG$ of their
+indices. This is \texttt{Helper\_dCells\_index}.
+\end{proof}
+
+\subsection{The dyadic existence theorem}
+
+We first record the margin data that the simple-zero hypothesis provides.
+
+\begin{lemma}[Global margins]\label{lem:margins}
+Let $\Bk$ be valid, $L<R$, $\F_\Bk(L)\ne0$, $\F_\Bk(R)\ne0$, and suppose every
+zero of $\F_\Bk$ in $\Icc{L,R}$ is simple. Then there exist a finite set
+$Z\subset\Icc{L,R}$ and reals $\varepsilon>0$, $m>0$, $\beta>0$ such that
+the following hold.
+\begin{enumerate}[label=(\roman*),itemsep=1pt,topsep=2pt]
+\item $z\in Z\iff z\in\Icc{L,R}$ and $\F_\Bk(z)=0$;
+\item $L<z-\varepsilon$ and $z+\varepsilon<R$ for every $z\in Z$;
+\item $2\varepsilon<|z-z'|$ for distinct $z,z'\in Z$;
+\item for every $z\in Z$ and every $y$ with $|y-z|\le\varepsilon$:
+      $m\le|\F_\Bk'(y)|$ and $\F_\Bk'(y)\F_\Bk'(z)>0$;
+\item for every $z\in Z$ and every $x$ with $|x-z|\le\varepsilon$:
+      $m|x-z|\le|\F_\Bk(x)|$, and $\F_\Bk(x)\F_\Bk'(z)<0$ for $x<z$ while
+      $\F_\Bk(x)\F_\Bk'(z)>0$ for $z<x$;
+\item for every $x\in\Icc{L,R}$ with $|x-z|\ge\varepsilon$ for all $z\in Z$:
+      $\beta\le|\F_\Bk(x)|$.
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+Write $f=\F_\Bk$; $f$ is $C^\infty$ by Lemma~\ref{lem:smooth}.
+
+\emph{Finiteness.} At each zero $z$ of $f$, $f'(z)\ne0$; since $f'$ is
+continuous, there is $\delta_z>0$ with $f'(y)\ne0$ for $|y-z|<\delta_z$
+(\texttt{Helper\_root\_isolate}). Two distinct zeros cannot lie in the same
+such ball of radius $\delta_z$, because Rolle's theorem between them would
+produce a zero of $f'$ in the ball (\texttt{Helper\_rolle\_unique}). The zero
+set is a closed subset of the compact interval $\Icc{L,R}$ (as $f$ is
+continuous), so the open cover by the balls $\{|y-z|<\delta_z\}$ has a finite
+subcover, and only finitely many zeros exist (\texttt{Helper\_root\_finite}).
+Let $Z$ be the finite set of all zeros in $\Icc{L,R}$.
+
+\emph{Interiority.} No zero equals $L$ or $R$ since $f(L)f(R)\ne0$; by
+compactness of $Z$ as a finite set, there is $\varepsilon_1>0$ with
+$L<z-\varepsilon_1$ and $z+\varepsilon_1<R$ for all $z\in Z$ (if $Z$ is empty,
+take $\varepsilon_1=1$).
+Moreover $Z$ is finite, so distinct zeros are separated by a positive minimum
+$\sigma=\min_{z\ne z'\in Z}|z-z'|>0$; if $Z$ is empty or a singleton any
+$\sigma>0$ will do.
+
+\emph{Derivative margins.} At each zero $z$, $f'(z)\ne0$. By continuity of
+$f'$, there is $\rho_z>0$ such that $|f'(y)-f'(z)|<|f'(z)|/2$ whenever
+$|y-z|<\rho_z$; then $|f'(y)|>|f'(z)|/2$ and $f'(y)f'(z)>0$ on that ball
+(\texttt{Helper\_deriv\_local}). Let
+$\rho=\min_z\min(\rho_z/2,(z-L)/2,(R-z)/2)>0$, with $\rho=1$ when $Z$ is
+empty; then $\rho\le\rho_z/2<\rho_z$ for every $z\in Z$.
+Since $Z$ is finite, $m_0=\min_{z\in Z}|f'(z)|/2>0$ (take $m_0=1$ if $Z$ is
+empty). Then $m_0\le|f'(y)|$ and $f'(y)f'(z)>0$ for $|y-z|\le\rho$.
+
+\emph{Value growth.} Let $|x-z|\le\rho$. If $x=z$, the inequality
+$m_0|x-z|\le|f(x)|$ is trivial and the two sign assertions are vacuous. If
+$x\ne z$, the mean value theorem on the interval between $z$ and $x$ gives
+$f(x)=f'(c)(x-z)$ for some $c$ strictly between $z$ and $x$; the sign of
+$f'(c)$ is the sign of $f'(z)$ and $|f'(c)|\ge m_0$. Thus $m_0|x-z|\le|f(x)|$
+and the signs are as stated in (v).
+
+\emph{Away from the zeros.} Let $\varepsilon=\min(\varepsilon_1,\rho,\sigma/3)$.
+The set $K=\{x\in\Icc{L,R}:\ |x-z|\ge\varepsilon\ \forall z\in Z\}$ is closed
+and nonempty: it contains $L$, because $\varepsilon\le\rho\le(z-L)/2$ for every
+$z\in Z$, so $|L-z|=z-L\ge2\varepsilon$. The
+continuous function $|f|$ attains a minimum on $K$ at some $x_0$, and
+$f(x_0)\ne0$ because $x_0\notin Z$; set $\beta=|f(x_0)|>0$. Finally
+$2\varepsilon<|z-z'|$ holds by $\varepsilon\le\sigma/3$. This is the
+construction of \texttt{Helper\_global\_margins}, with $m=m_0$.
+\end{proof}
+
+\begin{theorem}[Dyadic existence]\label{thm:dyadic}
+Assemble the statements of Theorem~\ref{thm:main}: let $\Bk$ be valid and let $L<R$ be rationals with $\F_\Bk(L)\ne0$, $\F_\Bk(R)\ne0$, and every zero of $\F_\Bk$ in $\Icc{L,R}$ simple. Then there are natural numbers $k_0$ and $J\ge1$ such that for every $k\ge k_0$ there exist finite lists $\Cs,\mathit{out}$ of adaptive cells with $\vrun(\Bk,L,R,\Cs)=\mathrm{some}(\mathit{out})$, and every $c\in\Cs$ has $c.N=2^k$ and admits $i<j$ with $j\le i+J$, $j\le2^k$, $c.l=L+i(R-L)/2^k$ and $c.r=L+j(R-L)/2^k$.
+\end{theorem}
+
+\begin{proof}[Proof of Theorem~\ref{thm:dyadic}]
+Let $Z,\varepsilon,m,\beta$ be as in Lemma~\ref{lem:margins}, and let
+$W=\mathrm{errW}(\Bk,L,R)\ge0$ (\texttt{Helper\_errW\_nonneg}). Put
+$m'=m$ if $Z\ne\emptyset$ and $m'=1$ otherwise; then $m'>0$ and the bounds of
+Lemma~\ref{lem:margins}(iv)--(v) hold with $m'$ in place of $m$ (vacuously when
+$Z=\emptyset$). Choose
+\[
+  K=\Big\lfloor\frac{W}{m'}\Big\rfloor+1\ge1,\qquad J=2K+2\ge1 .
+\]
+Then $W<Km'$. Let $S=R-L>0$ and define
+\[
+  T_1=\frac{(K+1)S}{\varepsilon},\qquad
+  T_2=\frac{\mathrm{errC}_1\,(2K+2)S+\mathrm{errE}_1}{m'},\qquad
+  T_3=\frac{WS}{\beta}.
+\]
+By the Archimedean property there is $k_0\ge1$ with $2^{k_0}>\max(T_1,T_2,T_3)$
+(\texttt{Helper\_exists\_k0}); then the same holds for every $k\ge k_0$.
+
+Fix $k\ge k_0$ and put $N=2^k\ge1$, $h=S/N$. The three threshold inequalities
+give, respectively,
+\[
+  (K+1)h<\varepsilon,\qquad
+  \mathrm{errC}_1\,(2K+2)h+\frac{\mathrm{errE}_1}{N}<m',\qquad
+  Wh<\beta,
+\]
+using the elementary rearrangements of \texttt{Helper\_gap\_conv} and
+\texttt{Helper\_slope\_conv}. Also $W<Km'$ by construction.
+
+Order the elements of $Z$ increasingly as $z_1<\dots<z_r$ and put
+$(i_s,j_s)=(dI(z_s),dJ(z_s))$. By Lemma~\ref{lem:bracketgeom} each pair
+satisfies $1\le i_s<j_s\le N$ and $j_s-i_s\le 2K+2$. By
+Lemma~\ref{lem:bracketorder} and the separation $2\varepsilon<|z_s-z_{s+1}|$,
+the pairs are ordered: $j_s\le i_{s+1}$. By Lemma~\ref{lem:bracketvtest}
+applied at each $z_s$ (with $\varepsilon$, $m'$, $\beta$, $W$ satisfying
+Lemma~\ref{lem:margins}(ii)--(v) and the three inequalities above), every
+bracket cell passes $\vtest$. Now let $t<N$ be the index of a unit cell; if
+$t$ is in no bracket interval, Lemma~\ref{lem:gapvtest} with $Z=Z$ gives
+$\away$ on the value box of that cell. Hence all hypotheses of
+Lemma~\ref{lem:assemble} hold for
+$\mathrm{brs}=((i_1,j_1),\dots,(i_r,j_r))$, so
+\[
+  \Cs=\mathrm{dCells}(0;\mathrm{brs}),\qquad \mathit{out}=\vhits(\Cs)
+\]
+satisfy $\vcheck(\Bk,L,R,\Cs)=\mathrm{true}$, hence
+$\vrun(\Bk,L,R,\Cs)=\mathrm{some}(\mathit{out})$, and every $c\in\Cs$ has
+$c.N=N=2^k$ and endpoints $dG(i),dG(j)$ with $i<j$, $j\le i+J$ and $j\le N$.
+Since $dG(t)=L+t(R-L)/N$, this is exactly the assertion.
+\end{proof}
+
+\begin{remark}\label{rem:empty}
+When $Z=\emptyset$ the argument simplifies: there are no brackets, the list
+$\mathrm{dCells}$ consists of the $N$ unit cells, and the gap lemma uses only the
+floor $\beta$; $m'=1$ enters $T_2$ but $T_2$ is then irrelevant to the proof.
+\end{remark}
+
+\begin{remark}
+The proof actually shows a little more than the statement: the bracket for a
+zero $z$ is placed deterministically by the floor/ceiling rule with depth $K$,
+and the resolution threshold is the maximum of three explicit ratios. What is
+not explicit is the margin data: $\varepsilon$ depends on the separation of
+zeros and on the radius of the local neighborhood where $f'\ne0$, $m$ on the
+values $|f'(z)|$, and $\beta$ on the minimum of $|f|$ on the complement of
+their neighborhoods. Those are finite, nonconstructive data; the formal proof
+obtains them from compactness. No claim about an effective search is made.
+\end{remark}
+\section{Saturation and the unused allowance}\label{sec:saturation}
+
+\subsection{From term books to density books}
+
+Recall from Definitions~\ref{def:keys} and \ref{def:density} the key list
+$\mathrm{keys}(\Bk)$, the key masses $\mathrm{massAt}(\Bk,p)$, the density book
+$v_3(\Bk)$ and the predicate $\mathrm{Reduced}$.
+
+\begin{theorem}[Key density book represents the mixture]\label{thm:v3eq}
+Let $\Bk$ be a valid book and $x\in\R$. Then
+\[
+  G_{v_3(\Bk)}(x)=\F_\Bk(x).
+\]
+\end{theorem}
+
+\begin{proof}
+Write $p_i=(\mu^{(i)},v^{(i)})$ for the $i$-th key of $\Bk$. By definition
+$b_i=\mathrm{massAt}(\Bk,p_i)\sqrt{2\pi v^{(i)}}$ with $v^{(i)}>0$ (validity),
+and
+\[
+  b_i\,p(v^{(i)})(x-\mu^{(i)})
+  =\mathrm{massAt}(\Bk,p_i)\sqrt{2\pi v^{(i)}}\,
+   \frac{e^{-(x-\mu^{(i)})^2/(2v^{(i)})}}{\sqrt{2\pi v^{(i)}}}
+  =\mathrm{massAt}(\Bk,p_i)\,e^{-(x-\mu^{(i)})^2/(2v^{(i)})}.
+\]
+Summing over $i$ and regrouping the list sum $\F_\Bk(x)$ by key gives the
+identity: each term $t$ belongs to the key $(\mu_t,v_t)$, and
+$\mathrm{massAt}(\Bk,p)$ is the sum of the coefficients in that fibre (this is
+\texttt{Helper\_massAt\_eq} and the regrouping in \texttt{Lemmas.V3BookEq}).
+\end{proof}
+
+\begin{theorem}[Reducedness]\label{thm:v3red}
+Let $\Bk$ be valid, nonempty, and suppose every key mass is nonzero:
+$\mathrm{massAt}(\Bk,p)\ne0$ for all $p\in\mathrm{keys}(\Bk)$. Then
+$v_3(\Bk)$ is a reduced density book.
+\end{theorem}
+
+\begin{proof}
+The number of keys is positive because $\Bk\ne\emptyset$ (a nonempty list has at
+least one key). For every key $p=(\mu,v)$, $v>0$ by validity. The coefficient
+$b=\mathrm{massAt}(\Bk,p)\sqrt{2\pi v}$ is nonzero because both factors are
+nonzero: the mass by hypothesis, the square root because $2\pi v>0$. Finally,
+the pairs $(\mu^{(i)},v^{(i)})$ are pairwise distinct because $\mathrm{keys}(\Bk)$
+is a deduplication of the list of pairs $(\mu_t,v_t)$ and so has no
+repetitions; the map $i\mapsto(\mu^{(i)},v^{(i)})$ is injective.
+\end{proof}
+
+\begin{theorem}[Zero-count bound]\label{thm:zerocount}
+Let $\Bk$ be valid and nonempty with all key masses nonzero. Then the zero set
+of $\F_\Bk$ is finite and has cardinality at most
+$\mathrm{refined}(v_3(\Bk))$.
+\end{theorem}
+
+\begin{proof}
+By Theorem~\ref{thm:v3red}, $\Bk_3:=v_3(\Bk)$ is reduced, so
+Theorem~\ref{thm:widthlayer} applies: the zero set of $G_{\Bk_3}$ is finite
+and the sum of the orders of vanishing of $G_{\Bk_3}$ at its zeros is at most
+$\mathrm{refined}(\Bk_3)$. By Theorem~\ref{thm:v3eq}, $G_{\Bk_3}=\F_\Bk$; at
+each zero the order of vanishing is at least $1$, so the number of distinct
+zeros is at most the sum of the orders. This is the formal argument of
+\texttt{v3\_zeros\_bound}.
+\end{proof}
+
+\subsection{Global saturation}
+
+\begin{theorem}[Global saturation]\label{thm:global}
+Let $\Bk$ be valid and nonempty with all key masses nonzero, let
+$L,R$ be rationals, and let $\Cs,\mathit{out}$ be finite lists of adaptive cells
+with $\vrun(\Bk,L,R,\Cs)=\mathrm{some}(\mathit{out})$. Put
+$C=\mathrm{refined}(v_3(\Bk))$ and suppose $|\mathit{out}|=C$. Then there is an
+injective map $z\colon\{1,\dots,C\}\to\R$ such that $\F_\Bk(z_i)=0$ and
+$\F_\Bk'(z_i)\ne0$ for every $i$, and such that for every $x\in\R$,
+\[
+  \F_\Bk(x)=0 \iff x=z_i\ \text{for some }i .
+\]
+\end{theorem}
+
+\begin{proof}
+Write $f=\F_\Bk$. By Theorem~\ref{thm:vrunsound}, $\Complete(f,L,R,\Cs^\square,\mathit{out}^\square)$
+holds and $\mathit{out}^\square=\hits(\Cs^\square)$ is the list of flagged
+cells. Since $|\mathit{out}|=C$, enumerate $\mathit{out}=(c_1,\dots,c_C)$ and
+let $J_i=\Closed(c_i)$ for the ordinary cell $c_i$ obtained by dropping $N$.
+
+\emph{Existence of ordered simple zeros.} Each $c_i$ is flagged, so
+$\Correct(f,c_i)$ supplies a zero $z_i\in\Ioo{l_i,r_i}$ with $f'(z_i)\ne0$;
+fix one such $z_i$. The list $\Cs$ is pairwise ordered by
+Lemma~\ref{lem:tiling}(b), and any sublist (in particular $\mathit{out}$)
+inherits the ordering: for $i<j$ one has $r_i\le l_j$, hence
+$z_i<r_i\le l_j<z_j$. Thus $i\mapsto z_i$ is strictly increasing and in
+particular injective, and all $z_i$ are zeros of $f$ with nonzero derivative.
+
+\emph{No other zeros.} By Theorem~\ref{thm:zerocount} the zero set of $f$ is
+finite with cardinality at most $\mathrm{refined}(v_3(\Bk))=C$. It contains the
+$C$ distinct points $z_1,\dots,z_C$; hence it equals $\{z_1,\dots,z_C\}$. In
+particular every real zero of $f$ is one of the $z_i$, which is the stated
+equivalence.
+\end{proof}
+
+The proof uses the width-layer bound only for the cardinality of the zero set;
+it does not claim that the count is attained for every book. The next example
+shows that it need not be.
+
+\subsection{The unused allowance}
+
+Let $\mathrm{AB}$ be the density book of size $2$
+\[
+  \mu_{\mathrm{AB}}=(0,0),\qquad v_{\mathrm{AB}}=(9,4),\qquad
+  b_{\mathrm{AB}}=(-2,1),
+\]
+and let $\mathrm{ABC}$ be the density book of size $3$
+\[
+  \mu_{\mathrm{ABC}}=(0,0,0),\qquad v_{\mathrm{ABC}}=(9,4,3),\qquad
+  b_{\mathrm{ABC}}=(-2,1,1).
+\]
+These are \texttt{rem42AB} and \texttt{rem42ABC} in the formal development. The
+three-term book is obtained from the two-term one by adding a bump of variance
+$3$ and coefficient $+1$ at the same centre.
+
+Using $p(v)(x)=e^{-x^2/(2v)}/\sqrt{2\pi v}$ and clearing the common factor
+$e^{-x^2/18}/\sqrt{2\pi}$, the two mixtures are
+\begin{align}
+  G_{\mathrm{AB}}(x)&=\frac{e^{-x^2/18}}{\sqrt{2\pi}}
+    \left(-\frac23+\frac12 e^{-5x^2/72}\right),\label{eq:GAB}\\
+  G_{\mathrm{ABC}}(x)&=\frac{e^{-x^2/18}}{\sqrt{2\pi}}
+    \left(-\frac23+\frac12 e^{-5x^2/72}+\frac1{\sqrt3}e^{-x^2/9}\right).\label{eq:GABC}
+\end{align}
+(These are the exact identities \texttt{Helper\_G\_AB} and
+\texttt{Helper\_G\_ABC}.) Both books have the same widest variance $9$ (one
+index), hence the same $V=0$, and their difference sits in the narrower layers
+$4$ and $3$.
+
+\begin{table}[t]
+\centering
+\small
+\caption{The arithmetic of the unused allowance. Both books are reduced and
+both have refined bound $2$. The two-term book has no zeros, so its
+$D(4)$-allowance is unused; adding the variance-$3$ bump leaves the refined
+bound unchanged and creates two zeros. The table summarizes the proof and its
+helper calculations: the rows $\mathrm{wide}$, $V$, $\mathrm{lower}$, $H(4,0)$
+and $D(4)$ are intermediate evaluations, and the exact radical value shown for
+$H_{\mathrm{ABC}}(3,0)$ is a helper computation (the exported theorem states
+only its sign). Among the conclusions of Theorem~\ref{thm:unused} are the
+negativity of $G_{\mathrm{AB}}$, $H_{\mathrm{ABC}}(3,0)>0$, $D_{\mathrm{ABC}}(3)=0$, and
+$\mathrm{refined}(\mathrm{AB})=\mathrm{refined}(\mathrm{ABC})=2$; the exact
+count and simplicity of the two zeros in the last row are
+Corollary~\ref{cor:sharp}.}
+\label{tab:unused}
+\begin{tabular}{@{}l l l@{}}
+\toprule
+Quantity & $\mathrm{AB}$ & $\mathrm{ABC}$ \\
+\midrule
+$\mathrm{wide}$ & $\{0\}$ & $\{0\}$ \\
+$V$ & $0$ & $0$ \\
+$\mathrm{lower}$ & $\{4\}$ & $\{4,3\}$ \\
+$H(4,0)$ & $-2p(5)(0)<0$ & $-2p(5)(0)<0$ \\
+$D(4)$ & $1$ & $1$ \\
+$H(3,0)$ & -- & $\frac{1}{\sqrt{2\pi}}\big(1-\frac{2}{\sqrt6}\big)>0$ \\
+$D(3)$ & -- & $0$ \\
+\midrule
+$\mathrm{refined}$ & $2$ & $2$ \\
+zeros on $\R$ & $0$ & $2$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{theorem}[Unused allowance]\label{thm:unused}
+Both $\mathrm{AB}$ and $\mathrm{ABC}$ are reduced; $G_{\mathrm{AB}}(x)<0$ for
+all real $x$; $H_{\mathrm{ABC}}(3,0)>0$; $D_{\mathrm{ABC}}(3)=0$;
+$\mathrm{refined}(\mathrm{AB})=\mathrm{refined}(\mathrm{ABC})=2$; and there
+exist reals $x_1<0<x_2$ with $G_{\mathrm{ABC}}(x_1)=G_{\mathrm{ABC}}(x_2)=0$.
+\end{theorem}
+
+\begin{proof}[Proof of Theorem~\ref{thm:unused}]
+\emph{Reducedness.} Both books have $n>0$, all variances positive, all
+coefficients nonzero, and the pairs $(0,9),(0,4)$ respectively
+$(0,9),(0,4),(0,3)$ are distinct because the variances are.
+
+\emph{The two-term book is negative.} By \eqref{eq:GAB} and
+$e^{-5x^2/72}\le 1$,
+\[
+  -\frac23+\frac12 e^{-5x^2/72}\le-\frac23+\frac12=-\frac16<0,
+\]
+so $G_{\mathrm{AB}}(x)<0$ for every $x$.
+
+\emph{The counts.} In both books the widest variance $9$ occurs once, so
+$\mathrm{wide}=\{0\}$ and $V=0$. The variances strictly below the maximum are
+$\mathrm{lower}(\mathrm{AB})=\{4\}$ and
+$\mathrm{lower}(\mathrm{ABC})=\{4,3\}$.
+For $t=4$, only the variance-$9$ term contributes to $H$, so
+\[
+  H_{\mathrm{AB}}(4,0)=H_{\mathrm{ABC}}(4,0)=-2\,p(5)(0)<0;
+\]
+the variance-$4$ coefficient is $+1$, so $b\,H(4,0)<0$ and $D(4)=1$ in both
+books. For $t=3$ in the three-term book, the contributing terms are the
+variance-$9$ and variance-$4$ bumps, and
+\[
+  H_{\mathrm{ABC}}(3,0)=-2\,p(6)(0)+p(1)(0)
+  =\frac{1}{\sqrt{2\pi}}\Big(-\frac{2}{\sqrt6}+1\Big)>0,
+\]
+because $\sqrt6>2$; the only variance-$3$ term has coefficient $+1$, so
+$b\,H_{\mathrm{ABC}}(3,0)>0$ and $D_{\mathrm{ABC}}(3)=0$. Therefore
+\[
+  \mathrm{refined}(\mathrm{AB})=0+2\cdot1=2,
+  \qquad
+  \mathrm{refined}(\mathrm{ABC})=0+2(1+0)=2 .
+\]
+
+\emph{Two roots for the three-term book.} From \eqref{eq:GABC} evaluated at
+$x=0$,
+\[
+  G_{\mathrm{ABC}}(0)=\frac{1}{\sqrt{2\pi}}
+  \Big(-\frac23+\frac12+\frac1{\sqrt3}\Big)
+  =\frac{1}{\sqrt{2\pi}}\Big(\frac1{\sqrt3}-\frac16\Big)>0,
+\]
+and at $x=4$ one has $G_{\mathrm{ABC}}(4)<0$. For the latter, use $e^{-t}\le(1+t)^{-1}$ for
+$t\ge0$ at $t=10/9$ and $t=16/9$:
+$e^{-5\cdot16/72}\le 9/19$ and $e^{-16/9}\le 9/25$, while
+$1/\sqrt3<2/3$ because $\sqrt3>3/2$; hence the bracket in \eqref{eq:GABC} at
+$x=4$ is at most
+\[
+  -\frac23+\frac12\cdot\frac{9}{19}+\frac23\cdot\frac{9}{25}
+  =-\frac{541}{2850}<0 .
+\]
+Since $G_{\mathrm{ABC}}$ is continuous, the intermediate value theorem on $\Icc{0,4}$ gives
+$x_2\in(0,4)$ with $G_{\mathrm{ABC}}(x_2)=0$. Finally $G_{\mathrm{ABC}}$ is even: all exponents in
+\eqref{eq:GABC} depend on $x^2$ only, so $G_{\mathrm{ABC}}(-x)=G_{\mathrm{ABC}}(x)$; hence
+$x_1=-x_2<0$ is also a zero. This proves the theorem.
+\end{proof}
+
+\begin{corollary}[Sharpness for $\mathrm{ABC}$, failure for $\mathrm{AB}$]
+\label{cor:sharp}
+The zero set of $G_{\mathrm{ABC}}$ is exactly a two-element set $\{x_1,x_2\}$
+with $x_1<0<x_2$ (numerically $x_2\approx 2.3013$), and both zeros are simple;
+the zero set of $G_{\mathrm{AB}}$ is empty. Consequently
+$\mathrm{refined}$ is attained for $\mathrm{ABC}$ and strictly exceeds the
+zero count for $\mathrm{AB}$.
+\end{corollary}
+
+\begin{proof}
+Theorem~\ref{thm:unused} supplies two distinct zeros of $G_{\mathrm{ABC}}$.
+Theorem~\ref{thm:widthlayer} applies directly to the reduced density book
+$\mathrm{ABC}$ (its hypotheses are those of Definition~\ref{def:refined}, not a
+key book of rational terms): the sum of the orders of vanishing of its zeros is
+at most $\mathrm{refined}(\mathrm{ABC})=2$. A sum of positive integers over at
+least two distinct zeros is at least their number, so there are exactly two
+zeros and each has order $1$, that is, is simple. (Theorem~\ref{thm:zerocount}
+is a statement about key books and gives only the number of distinct zeros; it
+is not used here.) For $\mathrm{AB}$, $G_{\mathrm{AB}}<0$ everywhere by
+Theorem~\ref{thm:unused}. This corollary combines formal statements of the Lean
+tree by elementary arithmetic and is not itself one of the top-level formal
+statements of Appendix~\ref{app:statements}; in particular simplicity of the
+two zeros is not part of the content of Theorem~\ref{thm:unused}.
+\end{proof}
+
+The example explains the name: at $t=4$ the three-term book has the same
+allowance $D(4)=1$ as the two-term book because $H(4,\cdot)$ only sees terms of
+variance strictly greater than $4$, namely the variance-$9$ term. In
+$\mathrm{AB}$ this allowance is unused: the sum of the two terms stays below
+zero. Adding the variance-$3$ bump of coefficient $+1$ does not change
+$D(4)$, does not create a $D(3)$ term (its coefficient agrees in sign with
+$H(3,0)$), and yet lifts the value at the origin above zero, turning the unused
+allowance into two actual zeros. Conversely, for the two-term book no accepted
+partition can saturate the count: if a band contained no zeros and a
+certificate for it were accepted, all its cells would be unflagged, so
+$|\mathit{out}|=0\ne2$ and the hypothesis of Theorem~\ref{thm:global} fails.
+Strictly, $\mathrm{AB}$ is a density book; multiplying $G_{\mathrm{AB}}$ by the
+positive constant $\sqrt{2\pi}$ gives the rational term book
+$((-2/3,0,9),(1/2,0,4))$, with the same zero set and refined count, so the
+reference to partitions of $\mathrm{AB}$ is shorthand for this representation.
+
+The reader should keep the logical direction straight: $\mathrm{refined}$ is an
+upper bound derived by a variance-layer induction, not a predicted count. The
+unused allowance is a feature of the induction (an allowance is granted before
+one knows whether the wider terms will realize it), and the example shows that
+it cannot be removed.
+\section{Formal verification}\label{sec:verification}
+
+The paper accompanies a Lean~4 \cite{lean4} development over mathlib
+\cite{mathlib}, built with Lean toolchain \texttt{leanprover/lean4:v4.35.0}
+and mathlib revision \texttt{56a00585}. Logically, the tree has two sides: the
+specification \texttt{Challenge.lean} (268 lines), which fixes the 19 statements
+and contains nothing else, and the development that proves them. The Lake
+configuration declares three libraries: \texttt{Challenge} (the specification
+file), \texttt{Lemmas} (the modules under \texttt{src/Lemmas}), and
+\texttt{Main} (the root modules \texttt{src/Main.lean} and
+\texttt{src/Statements.lean}, the latter a one-line \texttt{import Mathlib}).
+The development does not import the specification: the definitions are repeated
+in \texttt{Lemmas/Defs.lean} and each statement is proved about those
+definitions. The transitive import closure of \texttt{src/Main.lean} consists of
+the root (20 lines, 19 imports) and 36 modules under \texttt{src/Lemmas}, 5667
+lines in all; two modules of the \texttt{Lemmas} library, the comment-only
+\texttt{Lemmas.Init} and the earlier, unused \texttt{Lemmas.TailTest} (37
+lines), lie outside that closure but are compiled by the default build. The 19
+\texttt{sorry} placeholders of \texttt{Challenge.lean} are the statements
+themselves, not gaps in an argument.
+
+\smallskip\noindent\textbf{What is proved.}\ All 19 top-level statements of
+\texttt{Challenge.lean} are proved. Table~\ref{tab:statements} lists them with
+their modules and line counts; Table~\ref{tab:modules} gives the full closure.
+The table is the exact list of 19 exported theorems.
+
+\begin{table}[t]
+\centering
+\footnotesize
+\renewcommand{\arraystretch}{0.95}
+\caption{The 19 exported theorems, their names in the Lean development, the
+modules in which they are proved, and the physical line counts of those
+modules. The line count includes auxiliary lemmas in the same module.}
+\label{tab:statements}
+\begin{tabular}{@{}l l l r@{}}
+\toprule
+Statement in this paper & Lean name & Module & Lines \\
+\midrule
+Theorem~\ref{thm:enclose} & \texttt{SQ6.encloseN} & \texttt{Lemmas.EncloseN} & 354 \\
+Proposition~\ref{prop:tailpositive} & \texttt{SQ6.tail\_positive} & \texttt{Lemmas.TailPositive} & 42 \\
+Proposition~\ref{prop:tailtest} & \texttt{SQ6.tailtest\_79} & \texttt{Lemmas.TailTest79} & 12 \\
+Proposition~\ref{prop:tailtest} & \texttt{SQ6.tailtest\_64\_fails} & \texttt{Lemmas.TailTest64} & 12 \\
+Theorem~\ref{thm:robust} & \texttt{SQ6.robust\_term} & \texttt{Lemmas.RobustTerm} & 23 \\
+Theorem~\ref{thm:variance} & \texttt{SQ6.variance\_max} & \texttt{Lemmas.VarianceMax} & 168 \\
+Proposition~\ref{prop:material} & \texttt{SQ6.material} & \texttt{Lemmas.Material} & 21 \\
+Theorem~\ref{thm:vrunsound} & \texttt{SQ6.vrun\_sound} & \texttt{Lemmas.VrunSound} & 298 \\
+Theorem~\ref{thm:partialledger} & \texttt{SQ6.partial\_ledger} & \texttt{Lemmas.PartialLedger} & 44 \\
+Proposition~\ref{prop:gexbridge} & \texttt{SQ6.gex\_bridge} & \texttt{Lemmas.GexBridge} & 36 \\
+Proposition~\ref{prop:gexzero} & \texttt{SQ6.gex\_zero\_iff} & \texttt{Lemmas.GexZero} & 20 \\
+Theorem~\ref{thm:cluster} & \texttt{SQ6.cluster} & \texttt{Lemmas.Cluster} & 246 \\
+Theorem~\ref{thm:centered} & \texttt{SQ6.centered} & \texttt{Lemmas.Centered} & 86 \\
+Corollary~\ref{cor:shrink} & \texttt{SQ6.shrink} & \texttt{Lemmas.Shrink} & 36 \\
+Theorem~\ref{thm:dyadic} & \texttt{SQ6.dyadic\_cert\_exists} & \texttt{Lemmas.DyadicCert} & 213 \\
+Theorem~\ref{thm:v3eq} & \texttt{SQ6.v3book\_eq} & \texttt{Lemmas.V3BookEq} & 142 \\
+Theorem~\ref{thm:v3red} & \texttt{SQ6.v3book\_reduced} & \texttt{Lemmas.V3BookReduced} & 66 \\
+Theorem~\ref{thm:global} & \texttt{SQ6.global\_complete} & \texttt{Lemmas.GlobalComplete} & 94 \\
+Theorem~\ref{thm:unused} & \texttt{SQ6.remark42\_unused\_allowance} & \texttt{Lemmas.Remark42} & 409 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\centering
+\footnotesize
+\renewcommand{\arraystretch}{0.95}
+\caption{The transitive import closure of \texttt{src/Main.lean}: 36 modules
+under \texttt{src/Lemmas} plus the root. Line counts are physical lines. Files
+outside this closure (the scratch copies under \texttt{src/Work}, the unused
+earlier \texttt{Lemmas.TailTest}, the one-line \texttt{Statements} module and
+the comment-only \texttt{Lemmas.Init}) are not used in the proofs of the 19
+targets.}
+\label{tab:modules}
+\begin{tabular}{@{}l r@{\hspace{1.6em}}l r@{}}
+\toprule
+Module & Lines & Module & Lines \\
+\midrule
+\texttt{Lemmas.Defs} & 171 & \texttt{Lemmas.DyadicGrid} & 89 \\
+\texttt{Lemmas.EncloseN} & 354 & \texttt{Lemmas.DyadicBuild} & 250 \\
+\texttt{Lemmas.TailPositive} & 42 & \texttt{Lemmas.DyadicSign} & 133 \\
+\texttt{Lemmas.TailTest79} & 12 & \texttt{Lemmas.DyadicVtest} & 178 \\
+\texttt{Lemmas.TailTest64} & 12 & \texttt{Lemmas.DyadicGap} & 114 \\
+\texttt{Lemmas.RobustTerm} & 23 & \texttt{Lemmas.DyadicAssemble} & 179 \\
+\texttt{Lemmas.VarianceMax} & 168 & \texttt{Lemmas.DyadicCert} & 213 \\
+\texttt{Lemmas.Material} & 21 & \texttt{Lemmas.V3BookEq} & 142 \\
+\texttt{Lemmas.VrunSound} & 298 & \texttt{Lemmas.V3BookReduced} & 66 \\
+\texttt{Lemmas.PartialLedger} & 44 & \texttt{Lemmas.GlobalComplete} & 94 \\
+\texttt{Lemmas.GexBridge} & 36 & \texttt{Lemmas.V3A} & 287 \\
+\texttt{Lemmas.GexZero} & 20 & \texttt{Lemmas.V3B} & 320 \\
+\texttt{Lemmas.Cluster} & 246 & \texttt{Lemmas.V3C} & 137 \\
+\texttt{Lemmas.Centered} & 86 & \texttt{Lemmas.V3Bound} & 24 \\
+\texttt{Lemmas.Shrink} & 36 & \texttt{Lemmas.DyadicErr} & 3 \\
+\texttt{Lemmas.DyadicRoots} & 213 & \texttt{Lemmas.DyadicErrA} & 249 \\
+\texttt{Lemmas.DyadicMargin} & 209 & \texttt{Lemmas.DyadicErrB} & 434 \\
+\texttt{Lemmas.DyadicErrC} & 335 & \texttt{Lemmas.Remark42} & 409 \\
+\midrule
+\multicolumn{3}{@{}l}{development source (36 modules)} & 5647 \\
+\multicolumn{3}{@{}l}{\texttt{src/Main.lean}} & 20 \\
+\multicolumn{3}{@{}l}{total transitive closure of \texttt{src/Main.lean}} & 5667 \\
+\multicolumn{3}{@{}l}{\texttt{Challenge.lean} (specification, not imported)} & 268 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\smallskip\noindent\textbf{Hashes.}\ The specification and the development root are pinned by
+SHA-256:
+\[
+\begin{aligned}
+  \texttt{Challenge.lean}:&\quad
+  \texttt{5a6e2a0e7a24d5e64c0c56c83ef709c41876687d26f33b3fe9fef86959f78666},\\
+  \texttt{src/Main.lean}:&\quad
+  \texttt{660267b9ac28c5d1a28679319f9f4c68e718e599c0e344fe3e5ccc5c0f85fb76}.
+\end{aligned}
+\]
+The first is the digest of the problem statement; the second is the digest
+recorded by the comparator as the solution digest. The Lean tree was not
+modified after the comparator run recorded here.
+
+\smallskip\noindent\textbf{Kernels and axioms.}\ The development was replayed by the six
+external and internal kernels of the paranoid comparator:
+\begin{itemize}[itemsep=1pt,topsep=2pt]
+\item nanoda accepted the exported proof terms;
+\item Lean's own kernel in paranoid mode accepted them;
+\item \texttt{lean4lean} checked 48841 declarations and accepted;
+\item \texttt{con-leche} accepted 48844 declarations in verified mode;
+\item \texttt{con-ron} accepted 48844 declarations in verified mode;
+\item Lean's default kernel accepted them;
+\end{itemize}
+and the comparator terminated with \texttt{Your solution is okay!}. The
+exported set consists of the 19 theorems together with the definitions they
+mention and the standard axioms. For each of the 19 statements,
+\texttt{\#print axioms} reports exactly
+\[
+  \texttt{propext},\quad \texttt{Classical.choice},\quad \texttt{Quot.sound},
+\]
+the standard non-constructive principles of mathlib; no other axiom, no
+\texttt{sorry}, and no compiler-trust step occurs in the development (the
+string search for \texttt{sorry}, \texttt{admit}, \texttt{axiom} and
+\texttt{native\_decide} over the 36 modules finds nothing).
+
+\smallskip\noindent\textbf{Lineage receipts.}\ Table~\ref{tab:lineage} lists the companion
+workspaces referred to in Section~\ref{sec:intro}, with their statement
+digests and verification status. The V5 workspace is included for the record of
+what changed: its \texttt{terminate} statement, a uniform-small-cell claim about
+its two local predicates, is replaced here by Theorem~\ref{thm:dyadic}. Its
+kernel-checked disproof (witness: the degenerate cell $l=r=2$, $N=1$ for
+$(1,0,1)$ on $\Icc{2,3}$, whose value box is $\Icc{0,1/3}$) has digest
+\sha{515882079d1901c2f7fb8126c95592e9}{efc2230d838566bea8cc225abbc2eb07}.
+
+\begin{table}[t]
+\centering
+\scriptsize
+\caption{The companion formalizations; all workspace names carry the prefix
+\texttt{sharkquant-}. ``Six'' means accepted by nanoda, lean-default,
+leanchecker-paranoid, lean4lean, con-leche and con-ron, as in the text.
+``Disproof'' records the accepted disproof of the V5 \texttt{terminate}
+statement (witness described in Section~\ref{sec:scope}).}
+\label{tab:lineage}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{5.35cm} >{\raggedright\arraybackslash}p{1.35cm} >{\raggedright\arraybackslash}p{5.65cm} l@{}}
+\toprule
+Workspace & Status & Statement digest (SHA-256) & Kernels \\
+\midrule
+\texttt{gamma-zero-geometry-v2} & verified & \sha{99875a6032d915009839598498844414}{5fc788c111e75a1df7968756c09a52b7} & six \\
+\addlinespace
+\texttt{gaussian-width-layer-theorem-v3} & verified & \sha{9adbce974b284fcdf824cfa4d1a74295}{1f461f90edeaab3ccdaa25ce3558fb9e} & six \\
+\addlinespace
+\texttt{certified-gamma-flip-v4} & verified & \sha{f9d503d7d1f9964d07b00531a381b2aa}{874ed0d27cb88e79c3463fe3098d2e31} & six \\
+\addlinespace
+\texttt{adaptive-flip-certification-v5} & disproved & \sha{a1058ad5fb855c4c15bc45ad9e0abd46}{369b620a303843566b03893bd41ed6f5} & disproof \\
+\addlinespace
+\texttt{adaptive-flip-certification-v6} & verified & \sha{5a6e2a0e7a24d5e64c0c56c83ef709c4}{1876687d26f33b3fe9fef86959f78666} & six \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\smallskip\noindent\textbf{A worked instance of the checker.}\ To exhibit an accepted adaptive
+partition rather than only a theorem about them, take the two-term book
+\[
+  \Bk_\ast=\big((1,0,1),\ (-1,1,1)\big),\qquad L=0,\quad R=1 .
+\]
+Here $\F_{\Bk_\ast}(x)=e^{-x^2/2}-e^{-(x-1)^2/2}$, which has the unique zero
+$x=1/2$ (since $\F_{\Bk_\ast}(x)=e^{-x^2/2}(1-e^{x-1/2})$), and
+$\F_{\Bk_\ast}'(1/2)=-(1/2)e^{-1/8}-(1/2)e^{-1/8}=-e^{-1/8}\ne0$; the endpoint
+values are nonzeros by the displayed formula. At resolution $N=4=2^2$ and
+$K=1$ the bracket of $1/2$ is
+$[\lfloor 2\rfloor-1,\lceil2\rceil+1]=[1,3]$, giving the three-cell partition
+of Table~\ref{tab:instance}; all three cells pass $\vtest$, the chain condition
+holds, and $\vrun$ returns the one-element list consisting of the bracket cell.
+On the dyadic grid $\{0,1/2,1\}$ at resolution $N=2$ no cell list passes: the
+only possible tilings are the single cell $\Icc{0,1}$ and the two unit cells
+$\Icc{0,1/2}$, $\Icc{1/2,1}$. For $\Icc{0,1}$ the value box is
+$\Icc{-7/16,7/16}$ and the slope box is $\Icc{-2,0}$, whose upper endpoint is
+$0$; the unit cell $\Icc{0,1/2}$ has value box $\Icc{-511/73984,7/16}$ and
+$\Icc{1/2,1}$ has value box $\Icc{-7/16,511/73984}$, so neither passes
+$\away$, while flagging either unit cell fails at the endpoint $1/2$, where the
+point box contains the zero $\F_{\Bk_\ast}(1/2)=0$. (With endpoints outside the
+dyadic grid a three-cell list at $N=2$ can pass; the statement is about the
+dyadic grid the theorem produces.) All
+numbers in the table are six-decimal renderings of exact rationals computed by
+an independent rational transcription of Definition~\ref{def:boxes}; they are
+an illustration and carry no certified content.
+
+\begin{table}[t]
+\centering
+\small
+\caption{A three-cell adaptive certificate for $\Bk_\ast$ on $\Icc{0,1}$ at
+$N=4$. The middle cell is flagged: its point boxes at $1/4$ and $3/4$ are
+$[0.207110,0.222304]$ and $[-0.222304,-0.207110]$ (opposite signs), and its
+slope box is strictly negative. The outer cells are separated from zero on
+their value boxes. Values are rounded from exact rationals.}
+\label{tab:instance}
+\begin{tabular}{@{}l c c l l c@{}}
+\toprule
+Cell & $N$ & flip & value box $V_{\Bk_\ast,4}(l,r)$ & slope box $D_{\Bk_\ast,4}(l,r)$ & $\vtest$ \\
+\midrule
+$[0,\ 1/4]$ & $4$ & $0$ &
+$[\,\phantom{-}0.207110,\ \phantom{-}0.413818\,]$ & $[\,-1.012005,\ -0.439636\,]$ & true \\
+$[1/4,\ 3/4]$ & $4$ & $1$ &
+$[\,-0.222304,\ \phantom{-}0.222304\,]$ & $[\,-1.454026,\ -0.373524\,]$ & true \\
+$[3/4,\ 1]$ & $4$ & $0$ &
+$[\,-0.413818,\ -0.207110\,]$ & $[\,-1.012005,\ -0.439636\,]$ & true \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\smallskip\noindent\textbf{Trust boundary.} The formal content of the paper falls
+into four layers.
+\begin{itemize}[itemsep=1pt,topsep=2pt,leftmargin=1.4em]
+\item \emph{Exported theorems.} The 19 statements of
+Appendix~\ref{app:statements} are the specification; they are the ones replayed
+by the six-kernel comparator and discharged with the three standard axioms
+(Tables~\ref{tab:statements} and~\ref{tab:lineage}).
+\item \emph{Ported helpers.} The width-layer bound of
+Theorem~\ref{thm:widthlayer} and the supporting lemmas of the modules listed in
+Table~\ref{tab:modules} are proved inside the same Lean tree and checked by the
+same build, but they are not among the 19 exported targets; the paper states
+them for use.
+\item \emph{Human corollaries.} Statements obtained by combining formal theorems
+with elementary arithmetic are not separate top-level formal theorems: the exact
+two-point zero set and simplicity of Corollary~\ref{cor:sharp}; the least
+resolution $79$, the statement that every positive integer $N\le78$ gives a zero
+lower endpoint, and the deduction that every subcell of $[12,25/2]$ fails at
+$N=64$ in Proposition~\ref{prop:tailtest}; the exact sign bound $-541/2850<0$ in
+the proof of Theorem~\ref{thm:unused}; the strictness example of
+Remark~\ref{rem:onesided}; and the counterexamples quoted in
+Section~\ref{sec:discussion}.
+\item \emph{Illustrative computations.} The decimal logarithms of
+Table~\ref{tab:tail}, the value $x^\ast\approx2.3013$ in
+Corollary~\ref{cor:sharp}, the rounded entries of Table~\ref{tab:instance}, and
+the curves of Figure~\ref{fig:hero} are drawn or rounded outside the kernel.
+The one-contract identity $\mathrm{gex}_c(x)=e^x\mathrm{term}_c(x)$ and its zero
+set are formal (Propositions~\ref{prop:gexbridge} and~\ref{prop:gexzero}); what
+is not formal is the reading of a book of vanillas as a real signed mixture and
+the passage from real contract parameters to a rational book by rounding, which
+the introduction presents as a model only.
+\end{itemize}
+
+\begin{remark}[Provenance]\label{rem:provenance}
+The development was verified on December 17, 2026 in paranoid comparator mode
+with the six kernels listed above; the recorded digests are those printed in
+this section, and the comparator log ends with the acceptance message quoted.
+All theorems, definitions and proofs are in the public Lean tree of the project
+workspace; the paper is typeset from the same tree.
+\end{remark}
+\section{Discussion}\label{sec:discussion}
+
+\subsection{What the adaptive certificate buys}
+
+A book's gamma exposure is, up to the positive factor $e^x$, a signed Gaussian
+mixture; the question a desk asks is not only what the gamma is at a point but
+on which bands the book is long convexity and how often that changes. The
+fixed-padding checker of the companion $v_4$ development certifies any supplied
+partition that passes its tests; keeping the exponents below $64$ does not
+ensure that such a partition exists. The present development makes the padding
+a parameter: for a single positive term with $q_t(l,r)<N$ the lower
+endpoint of its value box is strictly positive
+(Proposition~\ref{prop:tailpositive}), so the zero lower endpoint that blocked
+far-tail terms at $N=64$ no longer occurs for that term. On the concrete tail
+term $t=(1,0,1)$ on $[12,25/2]$ the threshold is exact: $N=64$ fails, $N=79$
+succeeds, and $79$ is the least positive integer above $q_t=625/8$
+(Proposition~\ref{prop:tailtest}). Positivity of a single summand's lower
+endpoint is not a termination criterion, however. In a sum another summand can
+dominate: adding $(1,12,1)$ to $(1,0,1)$ on $[12,25/2]$ makes the $N=64$ value
+box strictly positive, since the second summand has lower endpoint
+$(511/512)^{64}>0$. Conversely, small exponents do not guarantee acceptance at
+a fixed resolution: for the book $(1,0,1),(-999/1000,0,1)$ on $[0,1]$ all
+exponents are at most $1/2$ and $\F_\Bk>0$ everywhere, yet the $N=64$ point box
+at $1$ is the interval $[-0.001761600,\,0.002974651]$ (rounded), which contains
+zero, and no cell covering $1$ separates its value box from zero. (Both
+computations are elementary and outside the formal statements.)
+
+Beyond the single cell, Theorem~\ref{thm:main} shows that the adaptive parameter
+does not have to be chosen per cell at all: one dyadic resolution $N=2^k$,
+taken large enough, supports a full accepted partition whose cells have bounded
+span $J=2K+2$ grid steps. The bracket depth $K$ is fixed by the book through
+$W<Km$, and the three thresholds $T_1,T_2,T_3$ are explicit in the margin data.
+If the accepted partition saturates the refined bound of the width-layer
+theorem and all grouped key masses of the book are nonzero,
+Theorem~\ref{thm:global} promotes the band statement to a statement about the
+whole real line: the certified simple zeros are all the zeros. The
+auxiliary results --- the robustness theorems for coefficient and variance
+intervals and the materiality criterion --- are the pieces a checker that
+accepts interval-valued data would use.
+
+Two features matter in practice. First, the verdicts are strict rational
+inequalities: there is no tolerance to tune and no rounding to audit, and an
+accepted cell is a certificate that any reader can replay in exact arithmetic.
+Second, the certificate is local: each cell carries its own claim, the bracket
+and gap arguments are local, and a failed cell says where the enclosure was too
+loose or the resolution too small.
+
+\subsection{What it does not buy}
+
+The theorem is an existence statement. It does not give an algorithm that finds
+the tiling, nor a bound on the time such a search would take, nor a proof that a
+particular adaptive refinement strategy terminates; the margin data on which
+$k_0$ depends are obtained by compactness. Acceptance is sufficient, not
+necessary: a rejected partition may merely be too coarse or badly placed. The
+statement excludes multiple zeros and zeros at the band endpoints. A cell
+containing a tangential zero ($f(z)=f'(z)=0$ at an interior point $z$) can never
+pass the checker: the value box of an unflagged cell contains $0=f(z)$, so
+$\away$ fails, and for a flagged cell the slope box contains $0=f'(z)$, so
+$\away(D)$ fails. The endpoint-sign test $\opp$ alone is weaker: on a wide
+flagged cell that also contains a separate simple crossing the point boxes can
+have opposite signs while the slope box still rejects the cell. The earlier
+local-test termination claim of the companion $v_5$ workspace is false: its
+\texttt{SQ5.terminate} quantifies over every $N>0$ and every rational interval of
+small length with nonzero endpoint values, without requiring $l<r$, and asserts
+that one of the two local predicates \texttt{testNoZero} or \texttt{testSimple}
+holds; on the zero-free book $(1,0,1)$ over $\Icc{2,3}$ it fails at the fixed
+resolution $N=1$. The degenerate cell $l=r=2$ is the witness chosen in the
+kernel-checked disproof, but degeneracy is not the cause: at $N=1$ the same book
+fails on every nondegenerate cell $\Icc{2,2+\delta'}$ with rational
+$0<\delta'\le1$, and these can be arbitrarily short. The V5 tiling checker
+already requires $c.l<c.r$ in \texttt{vchain}, as does the present one: a point
+cell that satisfies \texttt{vtest} (the point $l=r=2$ does at $N=10$) makes
+\texttt{vchain} false, so the disproof concerns the local-test claim and not the
+tiling checker. The $v_4$ checker is sound as a local checker, and its enclosure
+theorem applies to every cell, passing or not; what it does not supply is a
+guarantee that an accepted partition exists at a fixed resolution.
+
+The output is a list of cells and an existential witness per flagged cell, not
+a list of decimal zeros; locating the zeros numerically is a separate
+computation, and the decimals in this paper are illustrations. The saturation
+hypothesis $|\mathit{out}|=C$ in Theorem~\ref{thm:global} is a genuine
+restriction: the two-term book $\mathrm{AB}$ has refined bound $2$ and no zeros,
+so no certified partition of any band can reach $C$ there, and the refined
+bound is not a prediction of the count.
+
+The ambient space is a line: there is no degree theory, no winding number and
+no higher-dimensional version claimed. The financial reading is a model, not a
+market claim: the derivation of \eqref{eq:F} from Black--Scholes uses one
+volatility per vanilla and produces a real mixture up to the positive factor
+$e^x$, not an exact rational book; the theorems say nothing about the smile,
+about rounding to rational data, or about whether the model is good.
+
+\subsection{Natural continuations}
+
+Three directions suggest themselves as problems rather than claims.
+(a) An effective version: can the margin data $(\varepsilon,m,\beta)$ be
+computed from the rational book by a certified procedure, so that $k_0$ and $J$
+become explicit functions of $\Bk$ and $\Icc{L,R}$ rather than existentially
+quantified data? The bracket and gap lemmas of Section~\ref{sec:dyadic} already
+isolate exactly which rational inequalities would have to be certified.
+(b) An algorithmic dyadic search: given a book with simple zeros, is there a
+procedure that finds the accepted dyadic partition in time polynomial in the
+output size? The existence theorem supplies the target object; a search would
+need to locate the brackets without knowing $Z$.
+(c) Interval-valued inputs: the robustness theorems prove that a coefficient in
+a rational interval and a variance in a real interval are handled by the same
+kernel boxes and by a monotonicity reduction, respectively; incorporating both
+into the checker would allow books whose parameters come from calibration
+intervals rather than exact rationals.
+
+\appendix
+\section{The formal statements}\label{app:statements}
+
+For reference we record the nineteen statements of the specification file in the
+notation of this paper, in the order in which they appear there. In the Lean
+file the book $\Bk$ is a list of triples of rationals, cells are structures, and
+the quantifiers range over \texttt{List}, $\Q$ and $\R$ as displayed below. The
+executable predicates --- \texttt{valid}, \texttt{test}, \texttt{chain},
+\texttt{check}, \texttt{vtest}, \texttt{vchain}, \texttt{vcheck}, and the
+verdicts \texttt{away} and \texttt{opp} --- are Boolean-valued functions
+evaluated by exact rational comparison. The predicates \texttt{Inside},
+\texttt{Correct}, \texttt{Complete} and \texttt{Reduced} are
+\texttt{Prop}-valued, and \texttt{Closed} is the interval itself as a subset of
+$\R$. The names are the exported theorem names of the development.
+
+\medskip
+\noindent\textbf{A.1 (\texttt{SQ6.encloseN}).} For every valid book $\Bk$, every
+$N\ge1$, all rationals $l\le r$ and every real $x\in\Icc{l,r}$,
+$\F_\Bk(x)\in V_{\Bk,N}(l,r)$ and $\F_\Bk'(x)\in D_{\Bk,N}(l,r)$.
+
+\smallskip
+\noindent\textbf{A.2 (\texttt{SQ6.tail\_positive}).} For every term
+$t=(a,\mu,v)$ with $v>0$, $a>0$, every $N\ge1$ and all rationals $l,r$ with
+$q_t(l,r)<N$, the lower endpoint of $V_{\{t\},N}(l,r)$ is strictly positive.
+
+\smallskip
+\noindent\textbf{A.3 (\texttt{SQ6.tailtest\_79}).}
+$\away\big(V_{\{(1,0,1)\},79}(12,25/2)\big)=\mathrm{true}$.
+
+\smallskip
+\noindent\textbf{A.4 (\texttt{SQ6.tailtest\_64\_fails}).}
+$\away\big(V_{\{(1,0,1)\},64}(12,25/2)\big)=\mathrm{false}$.
+
+\smallskip
+\noindent\textbf{A.5 (\texttt{SQ6.vrun\_sound}).} For every book $\Bk$, all
+rationals $L,R$ and all finite lists $\Cs,\mathit{out}$ of adaptive cells, if
+$\vrun(\Bk,L,R,\Cs)=\mathrm{some}(\mathit{out})$, then $\Bk$ is valid, $0<c.N$
+for all $c\in\Cs$, and $\Complete(\F_\Bk,L,R,\Cs^\square,\mathit{out}^\square)$
+holds.
+
+\smallskip
+\noindent\textbf{A.6 (\texttt{SQ6.partial\_ledger}).} For every book $\Bk$, all
+rationals $L,R$, and all finite lists $\Cs,\mathit{out},\mathit{sub}$ of
+adaptive cells with $\vrun(\Bk,L,R,\Cs)=\mathrm{some}(\mathit{out})$ and
+$\mathit{sub}\subseteq\Cs$, for every real $x$ covered by a cell of
+$\mathit{sub}$,
+\[
+  \F_\Bk(x)=0\iff
+  \exists c\in\mathit{sub}:\
+  c.\mathrm{flip}=1,\ x\in\Closed(c),\ 
+  \forall y\in\Closed(c),\ \F_\Bk(y)=0\Rightarrow y=x .
+\]
+
+\smallskip
+\noindent\textbf{A.7 (\texttt{SQ6.material}).} For every valid book $\Bk$,
+adaptive cell $c=(l,r,N,\varphi)$ with $N>0$, $l<r$, and rational
+$\varepsilon$ with $-\varepsilon<V_{\Bk,N}^-(l,r)$ and
+$V_{\Bk,N}^+(l,r)<\varepsilon$, one has $|\F_\Bk(x)|<\varepsilon$ for all
+$x\in\Icc{l,r}$.
+
+\smallskip
+\noindent\textbf{A.8 (\texttt{SQ6.gex\_bridge}).} For every contract $c$ with
+$K>0$ and every $x\in\R$, $\mathrm{gex}_c(x)=e^x\,\mathrm{term}_c(x)$.
+
+\smallskip
+\noindent\textbf{A.9 (\texttt{SQ6.gex\_zero\_iff}).} For every contract $c$ with
+$K>0$ and every $x\in\R$,
+$\mathrm{gex}_c(x)=0\iff \mathrm{term}_c(x)=0$.
+
+\smallskip
+\noindent\textbf{A.10 (\texttt{SQ6.cluster}).} For every book $\Bk$, cell
+$c=(l,r,\varphi)$ with $l<r$, and rational $\kappa>0$ with
+$\kappa\le|\F_\Bk''(x)|$ for all $x\in\Closed(c)$: every finite set $S$ of zeros
+of $\F_\Bk$ in $\Closed(c)$ has $|S|\le2$; and if
+$\F_\Bk(l)\F_\Bk(r)<0$, then there is $z\in\Ioo{l,r}$ with $\F_\Bk(z)=0$,
+$\F_\Bk'(z)\ne0$, and $\F_\Bk(y)=0\Rightarrow y=z$ for all $y\in\Closed(c)$.
+
+\smallskip
+\noindent\textbf{A.11 (\texttt{SQ6.centered}).} For every book $\Bk$, cell
+$c$ with $l<r$, and $M_2\in\R$ with $|\F_\Bk''(x)|\le M_2$ on $\Closed(c)$,
+for every $x\in\Closed(c)$,
+\[
+  \big|\F_\Bk(x)-\F_\Bk(\midpt(c))-\F_\Bk'(\midpt(c))(x-\midpt(c))\big|
+  \le \frac{M_2}{2}(x-\midpt(c))^2 .
+\]
+
+\smallskip
+\noindent\textbf{A.12 (\texttt{SQ6.shrink}).} Under the hypotheses of A.11, for
+every $x\in\Closed(c)$ the left side is at most $\frac{M_2}{2}\rad(c)^2$.
+
+\smallskip
+\noindent\textbf{A.13 (\texttt{SQ6.dyadic\_cert\_exists}).} As in
+Theorem~\ref{thm:main}: for every valid book $\Bk$ and rationals $L<R$ with
+$\F_\Bk(L)\ne0$, $\F_\Bk(R)\ne0$ and every zero of $\F_\Bk$ in $\Icc{L,R}$
+simple, there are $k_0,J\in\mathbb N$ with $J\ge1$ such that for every
+$k\ge k_0$ there are lists $\Cs,\mathit{out}$ of adaptive cells with
+$\vrun(\Bk,L,R,\Cs)=\mathrm{some}(\mathit{out})$, and every $c\in\Cs$ has
+$c.N=2^k$ and admits $i<j\le2^k$ with $j\le i+J$ and
+$c.l=L+i(R-L)/2^k$, $c.r=L+j(R-L)/2^k$.
+
+\smallskip
+\noindent\textbf{A.14 (\texttt{SQ6.robust\_term}).} For every term
+$t=(a,\mu,v)$, rationals $a_{\rm lo}\le a\le a_{\rm hi}$, $N\ge1$, $l\le r$,
+real $x\in\Icc{l,r}$ and $v>0$,
+$a\exp(-(x-\mu)^2/(2v))\in\Icc{a_{\rm lo},a_{\rm hi}}\otimes\kappa_t(l,r;N)$.
+
+\smallskip
+\noindent\textbf{A.15 (\texttt{SQ6.variance\_max}).} For $s\ge0$,
+$0<v_{\rm lo}\le v_{\rm hi}$ and every $v\in\Icc{v_{\rm lo},v_{\rm hi}}$,
+\[
+  \frac{e^{-s/(2v)}}{\sqrt{2\pi v}}\le
+  \frac{e^{-s/(2v^\ast)}}{\sqrt{2\pi v^\ast}},
+  \qquad v^\ast=\min(\max(s,v_{\rm lo}),v_{\rm hi}).
+\]
+
+\smallskip
+\noindent\textbf{A.16 (\texttt{SQ6.v3book\_eq}).} For every valid book $\Bk$
+and every $x\in\R$, $G_{v_3(\Bk)}(x)=\F_\Bk(x)$.
+
+\smallskip
+\noindent\textbf{A.17 (\texttt{SQ6.v3book\_reduced}).} For every valid book
+$\Bk\ne\emptyset$ with all key masses nonzero, $v_3(\Bk)$ is reduced.
+
+\smallskip
+\noindent\textbf{A.18 (\texttt{SQ6.global\_complete}).} For every valid
+nonempty book $\Bk$ with all key masses nonzero, all rationals $L,R$, all
+lists $\Cs,\mathit{out}$ of adaptive cells, and every $C\in\mathbb N$: if
+$\vrun(\Bk,L,R,\Cs)=\mathrm{some}(\mathit{out})$,
+$C=\mathrm{refined}(v_3(\Bk))$ and $|\mathit{out}|=C$, then there is an
+injective $z\colon\{1,\dots,C\}\to\R$ with $\F_\Bk(z_i)=0$,
+$\F_\Bk'(z_i)\ne0$ for all $i$, and
+$\F_\Bk(x)=0\iff\exists i,\ x=z_i$ for every $x\in\R$.
+
+\smallskip
+\noindent\textbf{A.19 (\texttt{SQ6.remark42\_unused\_allowance}).} For the
+density books $\mathrm{AB}$ and $\mathrm{ABC}$: both are reduced;
+$G_{\mathrm{AB}}(x)<0$ for all $x\in\R$; $H_{\mathrm{ABC}}(3,0)>0$;
+$D_{\mathrm{ABC}}(3)=0$; $\mathrm{refined}(\mathrm{AB})=2$;
+$\mathrm{refined}(\mathrm{ABC})=2$; and there are $x_1,x_2\in\R$ with
+$x_1<0<x_2$ and $G_{\mathrm{ABC}}(x_1)=G_{\mathrm{ABC}}(x_2)=0$.
+
+\medskip
+All nineteen are complete; the development proves nothing about the
+specification file, whose \texttt{sorry} placeholders are the statements
+themselves.
+
+\begin{thebibliography}{99}
+\raggedright
+\bibitem{lean4} L.~de Moura and S.~Ullrich,
+  \emph{The Lean~4 theorem prover and programming language},
+  in: Automated Deduction -- CADE 28, Lecture Notes in Computer Science 12699,
+  Springer, 2021, pp.~625--635.
+
+\bibitem{mathlib} The mathlib Community,
+  \emph{The Lean mathematical library},
+  in: Proceedings of the 9th ACM SIGPLAN International Conference on Certified
+  Programs and Proofs (CPP 2020), ACM, 2020, pp.~367--381.
+
+\bibitem{moore} R.~E. Moore,
+  \emph{Interval Analysis}, Prentice-Hall, Englewood Cliffs, 1966.
+
+\bibitem{neumaier} A.~Neumaier,
+  \emph{Interval Methods for Systems of Equations},
+  Encyclopedia of Mathematics and its Applications 37, Cambridge University
+  Press, 1990.
+
+\bibitem{tucker} W.~Tucker,
+  \emph{Validated Numerics: A Short Introduction to Rigorous Computations},
+  Princeton University Press, 2011.
+
+\bibitem{gonthier} G.~Gonthier,
+  \emph{Formal proof---the four-color theorem},
+  Notices of the American Mathematical Society 55 (2008), 1382--1393.
+
+\bibitem{hales} T.~Hales, M.~Adams, G.~Bauer, D.~T. Dang, J.~Harrison,
+  T.~L. Hoang, C.~Kaliszyk, V.~Magron, S.~McLaughlin, T.~T. Nguyen,
+  T.~Q. Nguyen, T.~Nipkow, S.~Obua, J.~Pleso, J.~Rute, A.~Solovyev, A.~H.~T. Ta,
+  T.~N. Tran, D.~T. Trieu, J.~Urban, K.~K. Vu, and R.~Zumkeller,
+  \emph{A formal proof of the Kepler conjecture},
+  Forum of Mathematics, Pi 5 (2017), e2.
+
+\bibitem{khovanskii} A.~G. Khovanskii,
+  \emph{Fewnomials},
+  Translations of Mathematical Monographs 88, American Mathematical Society,
+  1991.
+
+\bibitem{polya1933} G.~P\'olya,
+  \emph{Qualitatives \"uber W\"armeausgleich},
+  Zeitschrift f\"ur angewandte Mathematik und Mechanik 13 (1933), 125--128.
+
+\bibitem{polya1913} G.~P\'olya,
+  \emph{Sur un th\'eor\`eme de Laguerre},
+  Comptes Rendus de l'Acad\'emie des Sciences, Paris 156 (1913), 996--999.
+
+\bibitem{schoenberg1948} I.~J. Schoenberg,
+  \emph{On variation-diminishing integral operators of the convolution type},
+  Proceedings of the National Academy of Sciences of the United States of
+  America 34 (1948), 164--169.
+
+\bibitem{schoenberg1950} I.~J. Schoenberg,
+  \emph{On P\'olya frequency functions. II: Variation-diminishing integral
+  operators of the convolution type},
+  Acta Scientiarum Mathematicarum (Szeged) 12 (1950), 97--106.
+
+\bibitem{hummelgidas} R.~A. Hummel and B.~C. Gidas,
+  \emph{Zero crossings and the heat equation},
+  Courant Institute of Mathematical Sciences, New York University, 1984.
+
+\bibitem{zhangzhang} Y.~Zhang and Q.~Zhang,
+  \emph{Solving the Ho--Nguyen conjecture for Gaussian mixtures:
+  applications to mixtures of experts}, arXiv:2610.27265, 2026.
+
+\bibitem{fan} L.~Fan, J.~Zou, J.~Gao, and J.~Wang,
+  \emph{Support transitions and the high-amplitude counting law for the
+  peak-constrained scalar Gaussian channel}, arXiv:2612.08808, 2026.
+
+\bibitem{kmv} A.~T. Kalai, A.~Moitra, and G.~Valiant,
+  \emph{Efficiently learning mixtures of two {G}aussians},
+  in: Proceedings of the 42nd Annual ACM Symposium on Theory of Computing
+  (STOC 2010), ACM, 2010, pp.~553--562.
+
+\bibitem{mv} A.~Moitra and G.~Valiant,
+  \emph{Settling the polynomial learnability of mixtures of {G}aussians},
+  in: 2010 IEEE 51st Annual Symposium on Foundations of Computer Science
+  (FOCS), IEEE, 2010, pp.~93--102.
+\bibitem{jameson} G.~J.~O. Jameson,
+  \emph{Counting zeros of generalized polynomials: Descartes' rule of signs and
+  Laguerre's extensions},
+  Mathematical Gazette 90 (2006), no.~518, 223--234.
+\end{thebibliography}
+
+\end{document}

@@ -1,0 +1,22 @@
+name = "adaptive_dyadic_gamma_flips"
+defaultTargets = ["Challenge", "Main"]
+
+[leanOptions]
+autoImplicit = false
+relaxedAutoImplicit = false
+
+[[require]]
+name = "mathlib"
+git = "https://github.com/leanprover-community/mathlib4"
+rev = "v4.35.0"
+
+[[lean_lib]]
+name = "Lemmas"
+globs = ["Lemmas.+"]
+
+[[lean_lib]]
+name = "Main"
+roots = ["Main"]
+
+[[lean_lib]]
+name = "Challenge"

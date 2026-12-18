@@ -1,0 +1,31 @@
+{
+  "challenge_module": "Challenge",
+  "solution_module": "Main",
+  "theorem_names": [
+    "SQ6.encloseN",
+    "SQ6.tail_positive",
+    "SQ6.tailtest_79",
+    "SQ6.tailtest_64_fails",
+    "SQ6.vrun_sound",
+    "SQ6.partial_ledger",
+    "SQ6.material",
+    "SQ6.gex_bridge",
+    "SQ6.gex_zero_iff",
+    "SQ6.cluster",
+    "SQ6.centered",
+    "SQ6.shrink",
+    "SQ6.dyadic_cert_exists",
+    "SQ6.robust_term",
+    "SQ6.variance_max",
+    "SQ6.v3book_eq",
+    "SQ6.v3book_reduced",
+    "SQ6.global_complete",
+    "SQ6.remark42_unused_allowance"
+  ],
+  "permitted_axioms": [
+    "Classical.choice",
+    "Quot.sound",
+    "propext"
+  ],
+  "enable_nanoda": true
+}
