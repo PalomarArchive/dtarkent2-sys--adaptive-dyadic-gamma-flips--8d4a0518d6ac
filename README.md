@@ -35,6 +35,23 @@ statements of the specification `Challenge.lean` and accompanies the paper
 | Thm 6.4 | Global saturation from the refined bound | `SQ6.global_complete` | `Lemmas.GlobalComplete` |
 | Thm 6.5 | The unused-allowance example (AB and ABC) | `SQ6.remark42_unused_allowance` | `Lemmas.Remark42` |
 
+## Where the results come from
+
+The fixed-precision V4 checker used 64 on every cell. `SQ6.encloseN`
+extends its enclosure to any positive precision, and `SQ6.vrun_sound`
+allows each cell to use its own precision. `SQ6.global_complete` combines
+V4's saturation argument with the multiplicity bound ported from V3.
+If the checker finds as many distinct simple zeros as that bound allows,
+it has found every real zero.
+
+V5 drafted 17 of the statements proved here. Its separate local termination
+claim was disproved. V6 introduces two statements. Theorem 5.8 proves
+existence of accepted dyadic tilings at every sufficiently fine resolution
+under the hypotheses below. Theorem 6.5 shows why saturation is conditional.
+The books AB and ABC have the same bound of two, yet AB has no real zeros
+and ABC has a zero on either side of zero.
+[Source records and workspace hashes](formalization.yaml) document the lineage.
+
 ## Statements to inspect
 
 Start with [Challenge.lean](Challenge.lean). It imports only Mathlib and
@@ -99,27 +116,32 @@ cross-references settle). Rational cross-check: `python3 tools/rational_check.py
 
 ## Verification
 
-- Specification `Challenge.lean` SHA-256:
-  `287bc9178d0179619932c7f67395ef12beb9c110625f8d0ae3441b810e2b8a39`
-  (module-system port; the paper appendix records the pre-port workspace
-  digest `5a6e2a0e7a24d5e64c0c56c83ef709c41876687d26f33b3fe9fef86959f78666`)
-- Development root `Main.lean` SHA-256:
-  `4f7e5a742bcfe156e5cee794befa6588ac663ac23399d43d446e2df8c8f65492`
-- Mode `paranoid`, status `accepted`, kernels: nanoda, lean-default,
-  leanchecker-paranoid, lean4lean, con-leche, con-ron; comparator message:
-  `Your solution is okay!`
-- Axioms for all 19 theorems: `propext`, `Classical.choice`, `Quot.sound`
-  only.
-- No `sorry`, `admit`, `axiom` or `native_decide` in the development; the
-  only `sorry` occurrences are the 19 statement placeholders in
-  `Challenge.lean`, which the development does not import.
+Two separate local runs of `lake comparator --paranoid` checked the 19
+statements. Each run passed all six kernels.
+
+| Snapshot | File | SHA-256 |
+| --- | --- | --- |
+| Pre-port V6, December 17 | `Challenge.lean` | `5a6e2a0e7a24d5e64c0c56c83ef709c41876687d26f33b3fe9fef86959f78666` |
+| Pre-port V6, December 17 | `src/Main.lean` | `660267b9ac28c5d1a28679319f9f4c68e718e599c0e344fe3e5ccc5c0f85fb76` |
+| Module-system port | `Challenge.lean` | `287bc9178d0179619932c7f67395ef12beb9c110625f8d0ae3441b810e2b8a39` |
+| Module-system port | `Main.lean` | `4f7e5a742bcfe156e5cee794befa6588ac663ac23399d43d446e2df8c8f65492` |
+
+The [paper appendix](paper.tex#L2378) records the **pre-port V6** run in
+`sharkquant-adaptive-flip-certification-v6`. The
+[module-system replay report](verification/module-replay.md) records the
+**separate replay of the repository sources** at
+`ae41a17c7a6244d2d086987bf5a1f00784f020b7`. The Lean files and build
+inputs in this documentation revision have the same hashes. The report
+includes the kernel output, the axiom audit and the full input manifest.
+
+All 19 theorems depend only on `propext`, `Classical.choice` and `Quot.sound`.
+The 19 `sorry` placeholders in `Challenge.lean` specify the statements.
+The proof modules do not import that file.
 
 ## Production and review
 
 The Lean development and manuscript were produced with substantial AI
 assistance (Hermes Agent and Proof Finder, including automated proof workers
-and an adversarial paper referee). David Tarkenton is the human author and
-responsible maintainer. The final version passed local Lean builds, axiom
-checks, six-kernel Comparator replay, and six adversarial referee passes. No
-independent human peer review is claimed. See [formalization.yaml](formalization.yaml)
-for the full structured disclosure.
+and six adversarial manuscript review passes). David Tarkenton is the human
+author and responsible maintainer. No independent human peer review is claimed.
+See [formalization.yaml](formalization.yaml) for the full structured disclosure.
